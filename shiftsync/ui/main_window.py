@@ -1,0 +1,598 @@
+"""Main application window: sidebar, top bar, pages and the background-job orchestration."""
+
+from __future__ import annotations
+
+import os
+from datetime import date
+from pathlib import Path
+
+from PySide6.QtCore import QSize, QUrl, Slot
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QSpinBox,
+    QStackedWidget,
+    QTextBrowser,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .. import __version__
+from ..excel.reader import ImportOptions
+from ..excel.template import write_template
+from ..scheduling.calendar_utils import MAX_YEAR, MIN_YEAR
+from ..services.export import (
+    ExportRefused,
+    default_filename,
+    export_diagnostics,
+    export_import_errors,
+)
+from ..services.session import Session
+from . import theme
+from .icons import logo_icon, make_icon
+from .pages.coverage_page import CoveragePage
+from .pages.import_page import ImportPage
+from .pages.overview import OverviewPage
+from .pages.roster_page import RosterPage
+from .pages.settings_page import SettingsPage
+from .workers.workers import ExportWorker, GenerateWorker, ImportWorker, Job
+
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December"]
+HELP_HTML = """
+<h2>ShiftSync 2.0 - quick help</h2>
+<ol>
+<li><b>Import Excel</b> - choose or drop a .xlsx workbook with Employee Name and Team (Employee ID and Location optional).
+Use <i>Download input template</i> for a ready-made example. The file is read-only and never uploaded.</li>
+<li><b>Select Month &amp; Year</b> - use the top bar. Changing the month after generating marks the roster stale.</li>
+<li><b>Review Settings</b> - you must pick the weekend policy. Friday S2 ends Saturday 00:30, so a fully work-free weekend
+and Friday S2 cannot both hold; the app never picks silently.</li>
+<li><b>Generate Roster</b> - runs locally. A strict independent validator checks every hard rule before anything is shown as valid.</li>
+<li><b>Download Excel</b> - saves ShiftSync_Roster_YYYY_MM.xlsx. Upload that same file next month to continue the rotation.</li>
+</ol>
+<p><b>Codes</b>: S1 General 09:00-18:15 &middot; S2 Evening 15:15-00:30(+1) &middot; S3 Night 00:15-09:30 &middot;
+WO weekly off &middot; LV leave &middot; NA not employed &middot; S2A Friday alternate evening &middot; XO approved exception off.</p>
+<p>Everything runs offline in this one process: no AI, no network, no database. Closing the app discards session data.</p>
+"""
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, app: QApplication | None = None, theme_mode: str = "system"):
+        super().__init__()
+        self.app = app or QApplication.instance()
+        self.session = Session()
+        self.theme_mode = theme_mode
+        self._job: Job | None = None
+        self._job_cb = None
+        self.setWindowTitle("ShiftSync 2.0 - Monthly Roster Scheduler")
+        self.setWindowIcon(logo_icon())
+        self.resize(1360, 860)
+        self.setMinimumSize(980, 640)
+        self.setAcceptDrops(True)
+
+        root = QWidget()
+        self.setCentralWidget(root)
+        h = QHBoxLayout(root)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(0)
+
+        # ---------------------------------------------------------- sidebar
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("sidebar")
+        self.sidebar.setFixedWidth(210)
+        sv = QVBoxLayout(self.sidebar)
+        sv.setContentsMargins(12, 14, 12, 12)
+        sv.setSpacing(4)
+        brand = QHBoxLayout()
+        logo = QLabel()
+        logo.setPixmap(logo_icon(34).pixmap(34, 34))
+        name = QLabel("ShiftSync")
+        name.setObjectName("brand")
+        brand.addWidget(logo)
+        brand.addWidget(name)
+        brand.addStretch(1)
+        sv.addLayout(brand)
+        sv.addSpacing(14)
+        self.nav_group = QButtonGroup(self)
+        self.nav_group.setExclusive(True)
+        self.nav_buttons: list[tuple[QPushButton, str]] = []
+        for i, (label, icon) in enumerate((("Overview", "overview"), ("Import Excel", "import"),
+                                           ("Monthly Roster", "calendar"), ("Coverage && Rotation", "rotation"),
+                                           ("Settings", "settings"))):
+            b = QPushButton(label)
+            b.setObjectName("nav")
+            b.setCheckable(True)
+            b.setIconSize(QSize(18, 18))
+            b.setAccessibleName(f"Navigate to {label}")
+            b.setShortcut(QKeySequence(f"Ctrl+{i + 1}"))
+            self.nav_group.addButton(b, i)
+            self.nav_buttons.append((b, icon))
+            sv.addWidget(b)
+        sv.addStretch(1)
+        ver = QLabel(f"v{__version__}  |  offline")
+        ver.setStyleSheet("color:#8FA3C4; font-size:11px;")
+        sv.addWidget(ver)
+        h.addWidget(self.sidebar)
+
+        # --------------------------------------------------------- right side
+        right = QVBoxLayout()
+        right.setSpacing(0)
+        h.addLayout(right, 1)
+        top = QFrame()
+        top.setObjectName("topbar")
+        tl = QHBoxLayout(top)
+        tl.setContentsMargins(16, 8, 16, 8)
+        tl.setSpacing(8)
+        self.btn_prev = QPushButton("◀")
+        self.btn_prev.setObjectName("icon")
+        self.btn_prev.setAccessibleName("Previous month")
+        self.btn_next = QPushButton("▶")
+        self.btn_next.setObjectName("icon")
+        self.btn_next.setAccessibleName("Next month")
+        self.cb_month = QComboBox()
+        self.cb_month.addItems(MONTHS)
+        self.cb_month.setAccessibleName("Month")
+        self.sp_year = QSpinBox()
+        self.sp_year.setRange(MIN_YEAR, MAX_YEAR)
+        self.sp_year.setAccessibleName("Year")
+        self.sp_year.setToolTip(f"Supported years {MIN_YEAR}-{MAX_YEAR}")
+        self.sp_year.setKeyboardTracking(False)
+        self.lbl_file = QLabel("No workbook")
+        self.lbl_file.setObjectName("muted")
+        self.btn_generate = QPushButton("Generate Roster")
+        self.btn_generate.setObjectName("primary")
+        self.btn_theme = QPushButton("Dark")
+        self.btn_theme.setAccessibleName("Toggle light or dark theme")
+        self.btn_help = QPushButton("Help")
+        self.btn_help.setAccessibleName("Help")
+        for w in (self.btn_prev, self.cb_month, self.sp_year, self.btn_next):
+            tl.addWidget(w)
+        tl.addSpacing(12)
+        tl.addWidget(self.lbl_file, 1)
+        tl.addWidget(self.btn_generate)
+        tl.addWidget(self.btn_theme)
+        tl.addWidget(self.btn_help)
+        right.addWidget(top)
+
+        self.stack = QStackedWidget()
+        self.p_overview = OverviewPage(self)
+        self.p_import = ImportPage(self)
+        self.p_roster = RosterPage(self)
+        self.p_coverage = CoveragePage(self)
+        self.p_settings = SettingsPage(self)
+        self.pages = [self.p_overview, self.p_import, self.p_roster, self.p_coverage, self.p_settings]
+        for p in self.pages:
+            self.stack.addWidget(p)
+        right.addWidget(self.stack, 1)
+
+        # ------------------------------------------------------- status bar
+        sb = self.statusBar()
+        self.lbl_status = QLabel("Ready")
+        self.progress = QProgressBar()
+        self.progress.setMaximumWidth(260)
+        self.progress.hide()
+        self.btn_cancel = QPushButton("Cancel")
+        self.btn_cancel.hide()
+        self.btn_cancel.clicked.connect(self.cancel_job)
+        sb.addWidget(self.lbl_status, 1)
+        sb.addPermanentWidget(self.progress)
+        sb.addPermanentWidget(self.btn_cancel)
+
+        # -------------------------------------------------------- wiring
+        self.nav_group.idClicked.connect(self.stack.setCurrentIndex)
+        self.stack.currentChanged.connect(lambda i: (self.nav_buttons[i][0].setChecked(True), self.pages[i].refresh()))
+        self.btn_prev.clicked.connect(lambda: self.change_month(-1))
+        self.btn_next.clicked.connect(lambda: self.change_month(1))
+        self.cb_month.activated.connect(lambda _i: self._month_year_edited())
+        self.sp_year.valueChanged.connect(lambda _v: self._month_year_edited())
+        self.btn_generate.clicked.connect(self.generate)
+        self.btn_theme.clicked.connect(self.toggle_theme)
+        self.btn_help.clicked.connect(self.show_help)
+        QShortcut(QKeySequence("F1"), self, activated=self.show_help)
+
+        self._sync_month_controls()
+        self.apply_theme(theme_mode)
+        self.nav_buttons[0][0].setChecked(True)
+        self.refresh_all()
+
+    # =========================================================== theme/UI
+    def apply_theme(self, mode: str) -> None:
+        self.theme_mode = mode
+        t = theme.apply_theme(self.app, mode)
+        for b, icon in self.nav_buttons:
+            b.setIcon(make_icon(icon, t.nav_text, 20))
+        self.btn_theme.setText("Light" if t.name == "dark" else "Dark")
+        self.btn_theme.setIcon(make_icon("sun" if t.name == "dark" else "moon", t.text, 18))
+        self.btn_help.setIcon(make_icon("help", t.text, 18))
+        self.refresh_all()
+
+    def toggle_theme(self) -> None:
+        self.apply_theme("light" if theme.tokens().name == "dark" else "dark")
+
+    def show_help(self) -> None:
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Help")
+        dlg.resize(640, 520)
+        v = QVBoxLayout(dlg)
+        tb = QTextBrowser()
+        tb.setOpenExternalLinks(False)
+        tb.setHtml(HELP_HTML)
+        v.addWidget(tb)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.rejected.connect(dlg.reject)
+        bb.accepted.connect(dlg.accept)
+        v.addWidget(bb)
+        bb.button(QDialogButtonBox.StandardButton.Close).clicked.connect(dlg.close)
+        dlg.exec()
+
+    def goto(self, index: int) -> None:
+        self.stack.setCurrentIndex(index)
+
+    # ============================================================ refresh
+    def refresh_all(self) -> None:
+        s = self.session
+        self.lbl_file.setText(
+            (f"{s.path.name if s.path else s.imported.source_name}  |  {len(s.imported.employees)} employees"
+             + (f"  |  {len(s.imported.errors)} errors" if s.imported.errors else "")) if s.imported else "No workbook")
+        self.btn_generate.setEnabled(bool(s.imported and s.imported.can_schedule) and self._job is None)
+        self.btn_generate.setText("Regenerate Roster" if s.is_stale else "Generate Roster")
+        title = "ShiftSync 2.0"
+        if s.has_unsaved_roster:
+            title += " - unsaved roster"
+        if s.is_stale:
+            title += " (STALE)"
+        self.setWindowTitle(title)
+        self.pages[self.stack.currentIndex()].refresh()
+
+    def _sync_month_controls(self) -> None:
+        self.cb_month.blockSignals(True)
+        self.sp_year.blockSignals(True)
+        self.cb_month.setCurrentIndex(self.session.month - 1)
+        self.sp_year.setValue(self.session.year)
+        self.cb_month.blockSignals(False)
+        self.sp_year.blockSignals(False)
+
+    def change_month(self, delta: int) -> None:
+        try:
+            self.session.shift_month(delta)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Month", str(exc))
+        self._sync_month_controls()
+        self.refresh_all()
+
+    def _month_year_edited(self) -> None:
+        try:
+            self.session.set_month(self.sp_year.value(), self.cb_month.currentIndex() + 1)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Month", str(exc))
+        self._sync_month_controls()
+        self.refresh_all()
+
+    def policy_changed(self) -> None:
+        self.refresh_overview_only()
+        self.refresh_all_but_settings()
+
+    def refresh_overview_only(self) -> None:
+        self.btn_generate.setText("Regenerate Roster" if self.session.is_stale else "Generate Roster")
+
+    def refresh_all_but_settings(self) -> None:
+        s = self.session
+        self.setWindowTitle("ShiftSync 2.0" + (" (STALE)" if s.is_stale else ""))
+        banner = self.p_settings.banner
+        probs = s.policy.problems()
+        if probs:
+            banner.show_message("warn", " ".join(probs))
+        else:
+            banner.show_message("ok", "Policy complete - ready to generate.")
+        from ..scheduling.diagnostics import policy_conflict_diagnostics
+        parts = []
+        for d in policy_conflict_diagnostics(s.policy):
+            colour = {"ERROR": "#c0392b", "WARNING": "#b26a00", "INFO": "#566177"}[d.severity.value]
+            parts.append(f"<p><b style='color:{colour}'>{d.severity.value}</b> {d.message}"
+                         + (f"<br><i>{d.hint}</i>" if d.hint else "") + "</p>")
+        self.p_settings.diag.setText("".join(parts))
+
+    # ============================================================== dialogs
+    def confirm(self, title: str, text: str, yes: str = "Continue") -> bool:
+        box = QMessageBox(self)
+        box.setWindowTitle(title)
+        box.setText(text)
+        box.setIcon(QMessageBox.Icon.Question)
+        ok = box.addButton(yes, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        return box.clickedButton() is ok
+
+    def error(self, title: str, text: str) -> None:
+        QMessageBox.critical(self, title, text)
+
+    def confirm_discard(self) -> bool:
+        if not self.session.has_unsaved_roster:
+            return True
+        box = QMessageBox(self)
+        box.setWindowTitle("Unsaved roster")
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setText("The generated roster has not been saved to Excel. Session data are discarded when it is replaced or closed.")
+        save = box.addButton("Download Excel first", QMessageBox.ButtonRole.AcceptRole)
+        disc = box.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is save:
+            self.export_roster()
+            return not self.session.has_unsaved_roster and self._job is None
+        return box.clickedButton() is disc
+
+    def closeEvent(self, ev) -> None:
+        if self._job is not None:
+            self._job.worker.cancel()
+        if not self.confirm_discard():
+            ev.ignore()
+            return
+        if self._job is not None:
+            self._job.cleanup()
+        ev.accept()
+
+    # ============================================================ drag/drop
+    def dragEnterEvent(self, e) -> None:
+        if e.mimeData().hasUrls() and any(u.toLocalFile().lower().endswith(".xlsx") for u in e.mimeData().urls()):
+            e.acceptProposedAction()
+
+    def dropEvent(self, e) -> None:
+        for u in e.mimeData().urls():
+            if u.toLocalFile().lower().endswith(".xlsx"):
+                self.load_file(u.toLocalFile())
+                return
+
+    # ============================================================== jobs
+    def _start_job(self, worker, on_done, busy: str, cancellable: bool = True) -> None:
+        if self._job is not None:
+            return
+        job = Job(worker, self)
+        self._job = job
+        self.lbl_status.setText(busy)
+        self.progress.setRange(0, 0)
+        self.progress.show()
+        self.btn_cancel.setVisible(cancellable)
+        self.btn_cancel.setEnabled(True)
+        self.btn_generate.setEnabled(False)
+        self._job_cb = on_done
+        # Bound slots of this (GUI-thread) QObject => queued delivery: the GUI is only touched from the GUI thread.
+        worker.progress.connect(self._on_progress)
+        worker.finished.connect(self._slot_finished)
+        worker.failed.connect(self._job_failed)
+        worker.cancelled.connect(self._job_cancelled)
+        job.start()
+
+    @Slot(object)
+    def _slot_finished(self, result) -> None:
+        cb, self._job_cb = self._job_cb, None
+        self._job_done(cb, result)
+
+    @Slot(str, float)
+    def _on_progress(self, stage: str, frac: float) -> None:
+        self.lbl_status.setText(stage)
+        if frac < 0:
+            self.progress.setRange(0, 0)
+        else:
+            self.progress.setRange(0, 1000)
+            self.progress.setValue(int(frac * 1000))
+
+    def _end_job(self) -> None:
+        job, self._job = self._job, None
+        self.progress.hide()
+        self.btn_cancel.hide()
+        if job:
+            job.cleanup()
+        self.refresh_all()
+
+    def _job_done(self, cb, result) -> None:
+        self._end_job()
+        self.lbl_status.setText("Ready")
+        cb(result)
+
+    @Slot(str)
+    def _job_failed(self, msg: str) -> None:
+        self._end_job()
+        self.lbl_status.setText("Failed")
+        self.error("Operation failed", msg.split("\n\n")[0] if msg.startswith(("The ", "File", "Only", "This", "A ")) else msg)
+
+    @Slot()
+    def _job_cancelled(self) -> None:
+        self._end_job()
+        self.lbl_status.setText("Cancelled - no roster was produced")
+
+    def cancel_job(self) -> None:
+        if self._job:
+            self._job.worker.cancel()
+            self.btn_cancel.setEnabled(False)
+            self.lbl_status.setText("Cancelling...")
+
+    @property
+    def busy(self) -> bool:
+        return self._job is not None
+
+    # =============================================================== import
+    def choose_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Choose employee workbook", str(Path.home()),
+                                              "Excel workbook (*.xlsx)")
+        if path:
+            self.load_file(path)
+
+    def load_file(self, path: str) -> None:
+        if self.busy or not self.confirm_discard():
+            return
+        w = ImportWorker(path)
+        self._start_job(w, lambda r: self._import_done(path, r), "Importing workbook...", cancellable=False)
+
+    def reimport(self, options: ImportOptions) -> None:
+        if self.busy or not self.session.path:
+            return
+        path = str(self.session.path)
+        insp = self.session.inspection
+        w = ImportWorker(path, options, reuse=insp)
+        self._start_job(w, lambda r: self._import_done(path, r), "Re-importing with your mapping...", cancellable=False)
+
+    def _import_done(self, path: str, result) -> None:
+        insp, opts, res = result
+        self.session.load_import(Path(path), insp, opts, res)
+        self.p_settings.load_policy(self.session.policy)
+        self.goto(1)
+        self.refresh_all()
+        if res.policy_found and res.meta.get("generatedfor"):
+            self.lbl_status.setText(f"Workbook was generated for {res.meta['generatedfor']}; "
+                                    f"selected month is {self.session.year}-{self.session.month:02d} - verify before generating.")
+
+    # ============================================================ generate
+    def primary_action(self) -> None:
+        s = self.session
+        if s.imported is None or not s.imported.can_schedule:
+            self.choose_file()
+        elif s.roster is None or s.is_stale:
+            self.generate()
+        else:
+            self.export_roster()
+
+    def generate(self) -> None:
+        s = self.session
+        if self.busy:
+            return
+        if s.imported is None or not s.imported.can_schedule:
+            self.error("Generate", "Import a workbook without errors first.")
+            return
+        problems = s.policy.problems()
+        if problems:
+            self.goto(4)
+            self.error("Review policy before generating", "\n\n".join(problems))
+            return
+        if s.has_unsaved_roster and not self.confirm("Replace roster", "Generating again replaces the unsaved roster. Continue?", "Replace"):
+            return
+        s.clear_result()
+        w = GenerateWorker(s.build_request())
+        self._start_job(w, self._generation_done, "Generating roster...")
+
+    def _generation_done(self, res) -> None:
+        self.session.attach_result(res)
+        self.refresh_all()
+        if res.ok:
+            self.goto(2)
+            return
+        lines = []
+        for d in res.diagnostics:
+            lines.append(f"[{d.severity.value}] {d.message}" + (f"\n    -> {d.hint}" if d.hint else ""))
+        if res.report and not res.report.ok:
+            lines += [f"[ERROR] {i.message}" for i in res.report.errors[:5]]
+        text = "No roster was published.\n\n" + "\n\n".join(lines[:8])
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Critical)
+        box.setWindowTitle("Roster could not be generated")
+        box.setText(text)
+        exp = box.addButton("Export diagnostic report...", QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        box.exec()
+        if box.clickedButton() is exp:
+            self.export_diagnostics()
+
+    # ============================================================== export
+    def _ask_save(self, title: str, default_name: str) -> tuple[str, bool] | None:
+        folder = str((self.session.saved_path or self.session.path or Path.home() / "x").parent)
+        path, _ = QFileDialog.getSaveFileName(self, title, str(Path(folder) / default_name), "Excel workbook (*.xlsx)")
+        if not path:
+            return None
+        p = Path(path)
+        changed = False
+        if p.suffix.lower() != ".xlsx":
+            p = p.with_name(p.name + ".xlsx")
+            changed = True
+        overwrite = p.exists()
+        if overwrite and changed and not self.confirm("Overwrite file", f"{p.name} already exists. Replace it?", "Replace"):
+            return None
+        return str(p), overwrite
+
+    def export_roster(self) -> None:
+        s = self.session
+        if self.busy:
+            return
+        if not s.can_export or s.roster is None or s.result is None or s.result.report is None:
+            self.error("Download Excel", "There is no valid, up-to-date roster to export. Generate (or regenerate) first.")
+            return
+        if s.needs_soft_ack:
+            rep = s.result.report
+            if not self.confirm("Staffing targets not fully met",
+                                f"{len(rep.soft_gaps)} soft target gap row(s) ({rep.total_soft_gap_units} head-count units) "
+                                "remain. The workbook will list them under Validation & Exceptions.\n\nAcknowledge and export?",
+                                "Acknowledge and export"):
+                return
+            s.soft_gap_ack = True
+        chosen = self._ask_save("Save roster as Excel", default_filename(s.roster))
+        if not chosen:
+            return
+        dest, overwrite = chosen
+        w = ExportWorker(s.roster, s.result.report, dest, s.path, s.imported.sha256 if s.imported else "",
+                         overwrite, s.soft_gap_ack, "")
+        self._start_job(w, lambda out: self._export_done(out), "Writing Excel workbook...", cancellable=False)
+
+    def _export_done(self, out: Path) -> None:
+        self.session.mark_saved(out)
+        self.refresh_all()
+        self.lbl_status.setText(f"Saved {Path(out).name}")
+        box = QMessageBox(self)
+        box.setWindowTitle("Roster saved")
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setText(f"Saved and verified: {Path(out).name}\n\n{Path(out).parent}")
+        open_btn = box.addButton("Open folder", QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        box.exec()
+        if box.clickedButton() is open_btn:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(out).parent)))
+
+    def export_diagnostics(self) -> None:
+        s = self.session
+        if s.result is None:
+            return
+        chosen = self._ask_save("Save diagnostic report", f"ShiftSync_Diagnostics_{s.year}_{s.month:02d}.xlsx")
+        if not chosen:
+            return
+        try:
+            out = export_diagnostics(chosen[0], s.year, s.month, s.result.diagnostics, s.result.report,
+                                     source_path=s.path, allow_overwrite=chosen[1])
+            self.lbl_status.setText(f"Diagnostic report saved: {out.name} (not a roster)")
+        except (ExportRefused, OSError) as exc:
+            self.error("Diagnostic export", str(exc))
+
+    def export_import_errors(self) -> None:
+        s = self.session
+        if not (s.imported and s.imported.issues):
+            return
+        chosen = self._ask_save("Save error workbook", "ShiftSync_Import_Errors.xlsx")
+        if not chosen:
+            return
+        try:
+            out = export_import_errors(chosen[0], s.imported.issues, source_path=s.path, allow_overwrite=chosen[1])
+            self.lbl_status.setText(f"Error workbook saved: {out.name}")
+        except (ExportRefused, OSError) as exc:
+            self.error("Error export", str(exc))
+
+    def download_template(self) -> None:
+        chosen = self._ask_save("Save input template", "ShiftSync_Input_Template.xlsx")
+        if not chosen:
+            return
+        try:
+            out = write_template(chosen[0])
+            self.lbl_status.setText(f"Template saved: {out.name}")
+        except OSError as exc:
+            self.error("Template", str(exc))
+
+
+_ = (date, os)

@@ -1,0 +1,171 @@
+# ShiftSync 2.0 - Offline Monthly Workforce Scheduler
+
+A desktop app (Python 3.12+, PySide6) that turns an Excel list of employees into a validated monthly
+shift roster and exports it back to Excel. **Fully offline**: no AI, no network or API calls, no database,
+no login, no hidden caches. The uploaded `.xlsx` is the only input; the exported `.xlsx` is the only output.
+Optimisation uses Google OR-Tools CP-SAT running locally.
+
+Version 2.0.0 - rules version 2.0-rules-1. Read alongside:
+[docs/ALGORITHM_NOTES.txt](docs/ALGORITHM_NOTES.txt) (deep algorithm notes),
+[docs/WORKFLOW.txt](docs/WORKFLOW.txt) (working flow), [docs/BENCHMARKS.md](docs/BENCHMARKS.md),
+[docs/LICENSING_PACKAGING_UAT.md](docs/LICENSING_PACKAGING_UAT.md).
+
+## 1. Install
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"            # or: pip install -r requirements.lock
+```
+
+Headless Linux needs Qt's runtime libraries (e.g. `sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1`).
+
+Offline install: on a connected machine `pip download -r requirements.lock -d wheels`, copy the folder, then
+`pip install --no-index --find-links wheels -r requirements.lock`.
+
+## 2. Run the entire thing
+
+```bash
+python -m shiftsync                # start the app (add --dark or --light to force a theme)
+```
+
+Everything else, end to end:
+
+```bash
+python benchmarks/make_samples.py          # regenerate samples/ (template, input, Dec 2026, Jan 2027)
+ruff check .                               # lint
+mypy shiftsync                             # types
+QT_QPA_PLATFORM=offscreen pytest tests -q  # all tests (offscreen = no display needed)
+python benchmarks/run_benchmarks.py        # 100 / 1000 / 5000 / 10000 employees -> docs/BENCHMARKS.md (about 2.5 minutes)
+```
+
+Typical session: **Import** page -> download template or open your workbook -> **Settings** (month, weekend
+policy - you must choose) -> **Generate** -> review **Roster** / **Coverage** -> **Export**.
+Next month, open the exported file as the new input; the Rotation History sheet carries everything forward.
+
+## 3. Architecture
+
+```
+shiftsync/
+  domain/       Shift, Employee, SchedulingPolicy, CoverageTable, RotationHistory, Roster   (pure data)
+  scheduling/   calendar_utils, builder, allocation, rotation (round robin), optimization (CP-SAT),
+                diagnostics, validator (independent)
+  excel/        safety, normalizer, reader, writer, template
+  services/     generate, analytics, export, session
+  ui/           theme, icons, main_window, pages/, widgets/, models/, workers/
+```
+
+```
+ .xlsx --safety--> reader --> Employees/Coverage/History --> generate --> round robin | CP-SAT
+                                                                 |
+                      export <-- verify (re-open + validate) <-- validator <-- builder (day cells)
+```
+Layers only depend downwards (domain <- scheduling <- excel/services <- ui). The validator never imports the solver.
+
+## 4. Algorithm (summary; full detail in docs/ALGORITHM_NOTES.txt)
+
+**Calendar.** Days per month come from `calendar.monthrange` (28/29/30/31, leap years incl. 2100 not leap).
+Scheduling unit is the Monday-week; a person has one shift per week, partial first/last weeks included.
+
+**Rotation.** S1 -> S2 -> S3 -> S1, one step per week. Round robin: within a (team, location) pool, member `i`
+(sorted deterministically) has `shift = (i mod 3 + week_index) mod 3`. Example, pool of 7:
+
+| Week | S1 / S2 / S3 head-count |
+|---|---|
+| A | 3 / 2 / 2 |
+| B | 2 / 3 / 2 |
+| C | 2 / 2 / 3 |
+
+`week_index` counts weeks from a Monday anchor (default 2020-01-06) so months stitch together.
+
+**Strategy AUTO.** Round robin when there are no coverage rules, restrictions or strict-weekend conflicts;
+otherwise (or if the independent validator rejects the round-robin result) CP-SAT with binary `x[employee, week, shift]`
+and a lexicographic objective: coverage deficits S1/S2/S3, excess, rotation deviations, fairness, tie-break.
+Infeasible input gets a relaxation-based explanation in plain language.
+
+**Weekend conflict (decision required).** Friday S2 ends 00:30 Saturday, but Saturday is a weekly off. Generation is
+blocked until you pick:
+- `STRICT_CALENDAR` - Saturday is off for everyone; choose a Friday mode: `ALTERNATE` (S2A ends 23:45), `EXEMPT` (XO), or `NONE` (S2 impossible in weeks with a Friday).
+- `ROSTER_DATE` - shift belongs to its start date; the 00:30 tail is accepted, with an explicit acknowledgement recorded in the export.
+
+**Status codes.** S1 09:00-18:15, S2 15:15-00:30, S3 00:15-09:30, S2A, WO, LV, NA, XO.
+
+## 5. Input workbook schema
+
+| Sheet | Columns / purpose |
+|---|---|
+| Employees (required) | Employee ID, Employee Name*, Team*, Location, Allowed Shifts, Fixed Shift, Start Date, End Date, Active |
+| Coverage | Team, Location, Week/Date, Target/Min/Max for S1-S3 (soft target, hard min/max; date > week > default, location > team) |
+| Policy | default settings |
+| Rotation History | last shift, week Monday, cumulative weeks per shift |
+| Availability | leave dates |
+`*` required. Formulas, macros, external links and over-size files are rejected. Use "Download template" for the exact layout.
+
+## 6. Output workbook (10 sheets)
+
+Roster, Team Summary, Employee Rotation, Assignment Detail, Shift Timings & Policy, Validation & Exceptions,
+Employees, Rotation History, Coverage, Policy. Strings are forced to text (no formula injection); the file is
+written atomically, re-opened and re-validated, and the app refuses to overwrite its input.
+Examples: [samples/](samples/) (`ShiftSync_Roster_2026-12.xlsx`, `ShiftSync_Roster_2027-01_continuation.xlsx`).
+
+## 7. Fairness and honest limits
+
+- Fairness = even spread of weeks per shift (max-min minimised) over the history in the workbook; not hours, not preferences.
+- Without repeats, flexible rotation cannot keep a fixed 4/3/3 head-count each week with all overflow in one shift; such targets appear as **soft gaps** you must acknowledge. Strict cycle with fixed quotas is proven infeasible and reported as such.
+- 11 h minimum rest and weekly-hour limits are organisational settings, **not legal advice** for any jurisdiction.
+- Export is always the full roster, not the filtered view. CP-SAT results may be `FEASIBLE` (time limit) and are labelled so.
+- The benchmark runs report soft target-gap rows (teams of 25 cannot match the default balanced targets every day); they are legal but need acknowledgement before export.
+- Round robin used here ignores coverage ("simple case" only); CP-SAT performance at very large pools was not benchmarked.
+
+## 8. Test results (this repository, Linux, Python 3.13, measured today)
+
+| Check | Result |
+|---|---|
+| `pytest tests` | **134 passed** (unit, property-based/hypothesis, integration incl. offline test, GUI offscreen) |
+| `ruff check .` | clean |
+| `mypy shiftsync` | clean (UI modules have a relaxed override in `pyproject.toml`) |
+
+The tests include: month lengths and leap years, rotation properties, strict-cycle infeasibility diagnostics,
+weekend policies, history carry-forward without double counting, Excel safety rejections, export round trip,
+the offline guarantee (sockets blocked; no DB/HTTP/AI libraries imported), and GUI flows with a large grid.
+GUI was also checked visually in light and dark themes through screenshots.
+
+## 9. Performance (details: docs/BENCHMARKS.md; 4 cores, 16 GiB)
+
+| Employees | Import | Generate+validate | Export | Total | Peak RSS |
+|---:|---:|---:|---:|---:|---:|
+| 100 | 0.03 s | 0.01 s | 0.84 s | 0.9 s | 102 MiB |
+| 1,000 | 0.28 s | 0.13 s | 8.5 s | **8.9 s** | 107 MiB |
+| 5,000 | 1.4 s | 0.7 s | 40 s | 42 s | 125 MiB |
+| 10,000 | 3.1 s | 1.3 s | 82 s | 86 s | 147 MiB |
+
+Target "1,000 employees import-to-export < 15 s": **met** (round robin path). Export dominates (cell-by-cell write plus
+verification); it scales linearly and is the first thing to optimise for 10k+. CP-SAT paths are slower and bounded by the time limit.
+
+## 10. Packaging and licensing
+
+`pip install pyinstaller && pyinstaller packaging/shiftsync.spec --noconfirm` (build on the target OS).
+**No Windows build was made or tested in this environment.** PySide6 is LGPL-3.0 (use the one-folder build, ship the
+licence), OR-Tools Apache-2.0, openpyxl MIT, defusedxml PSF - confirm with counsel before commercial distribution.
+Details and a UAT checklist: docs/LICENSING_PACKAGING_UAT.md.
+
+## 11. Pitch script (3-5 minutes)
+
+1. **Problem (30 s).** Monthly rosters for rotating S1/S2/S3 shifts are built by hand in Excel: slow, unfair, and one
+   wrong Friday-night shift breaks a weekend rule nobody noticed.
+2. **What it is (30 s).** ShiftSync is a desktop app. Drop in your employee workbook, choose a month, get a validated roster
+   workbook. It never leaves your machine - no cloud, no AI, no database, no login.
+3. **Demo (90 s).** Open `samples/ShiftSync_Sample_Input.xlsx`; show the import checks; pick December 2026; note the app
+   *refuses to guess* the weekend policy - the Friday 00:30 Saturday conflict - and make the choice. Generate in about a
+   second, scroll the colour-plus-code grid, flip dark mode, override one cell and watch it re-validate, export.
+4. **Trust (45 s).** A separate validator re-derives every rule from the cells; the exported file is re-opened and re-checked;
+   infeasible requests get a plain-language reason instead of a silent bad roster.
+5. **Continuity (30 s).** Open the exported file as next month's input: rotation continues, no double counting.
+6. **Proof and honesty (30 s).** 134 automated tests; 1,000 employees in under 9 seconds; limits stated up front
+   (organisational rest rules, soft gaps, no Windows build yet).
+7. **Ask (15 s).** Pilot with one team for one month; compare against the manual roster.
+
+## 12. Change log (regenerated on each major update)
+
+- 2.0.0 - first complete release: round robin + CP-SAT, independent validator, weekend policy selection, history carry-forward,
+  10-sheet export, light/dark UI, tests, benchmarks, docs.

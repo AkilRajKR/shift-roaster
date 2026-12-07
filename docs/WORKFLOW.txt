@@ -1,0 +1,81 @@
+SHIFTSYNC 2.0 - WORKING FLOW
+============================
+
+A. USER-LEVEL FLOW (what the person does)
+-----------------------------------------
+ 1. Start the app:            python -m shiftsync        (add --dark or --light)
+ 2. IMPORT page
+      - "Download template" gives ShiftSync_Template (blank or with synthetic sample rows).
+      - Fill the Employees sheet (Employee Name + Team required; ID, Location, Allowed
+        Shifts, Fixed Shift, Start/End Date, Active optional). Optional sheets: Coverage,
+        Policy, Rotation History, Availability (leave).
+      - "Open workbook" -> the file is inspected (safety checks) and imported.
+      - Row problems are listed with sheet/row/message. ERROR rows are excluded;
+        "Export import errors" saves them to an .xlsx. You cannot continue with 0 valid rows.
+ 3. SETTINGS page
+      - Month + year (28/29/30/31 days handled automatically).
+      - Weekend policy: you MUST choose STRICT_CALENDAR or ROSTER_DATE.
+          ROSTER_DATE also needs the acknowledgement tick-box.
+          STRICT_CALENDAR needs a Friday mode: ALTERNATE (S2A) / EXEMPT (XO) / NONE.
+      - Rotation mode, overflow shift, anchor strategy, pool-by, rest hours, solver time limit.
+ 4. Click GENERATE (overview or roster page). A background worker runs; progress and Cancel
+    are shown. The UI never freezes.
+ 5. ROSTER page: frozen name columns, colour+glyph+text-code cells (never colour only),
+    search / filter by team, location, shift. Double-click a week cell to override
+    (re-validated; errors rejected, warnings need confirmation).
+ 6. COVERAGE page: per-day, per-shift headcount vs target/min/max, fairness charts.
+ 7. Validation: hard errors block export. Soft target gaps and warnings need a tick-box
+    acknowledgement.
+ 8. EXPORT: choose a file name. Output has 10 sheets and the carry-forward history.
+    The app refuses to overwrite the input file.
+ 9. NEXT MONTH: open the exported file as the new input, pick the next month, generate.
+    Continuity comes from the Rotation History sheet.
+
+B. DATA FLOW (what the code does)
+---------------------------------
+  .xlsx
+    -> excel/safety.py        ZIP, macro, external link, DOCTYPE, size, formula checks
+    -> excel/reader.py        sheet detection, header mapping, per-row parse (RowIssue list)
+    -> excel/normalizer.py    text/date/bool/list normalisation
+    => ImportResult(employees, coverage, history, policy hints, errors, sha256)
+
+  GenerateRequest(employees, year, month, policy, coverage, history)
+    -> policy.problems()                       explicit weekend choice etc.
+    -> scheduling/calendar_utils.py            MonthInfo (days, Monday-weeks)
+    -> scheduling/diagnostics.py               policy conflict diagnostics (pre-solve)
+    -> domain/roster.py build_groups()         pools by (team, location) or team
+    -> scheduling/rotation.py is_simple_case() simple?  yes -> round_robin()
+                                                          no  -> optimization.solve_group()
+    -> scheduling/builder.py                   weekly shifts -> day cells (S2A/XO/WO/LV/NA)
+    -> scheduling/validator.py                 independent re-derivation of every rule
+         (round-robin result failed? -> fall back to CP-SAT for that pool, validate again)
+    => GenerationResult(roster, report, diagnostics, timings)
+
+  Session (services/session.py) holds import + roster + report; stale / can_export / unsaved
+  are computed from snapshots, not stored flags.
+
+  export_roster()
+    -> excel/writer.py        write-only workbook, 10 sheets, strings forced to text
+    -> temp file in destination folder
+    -> verify_roster_file()   re-open and run the validator on the file itself
+    -> os.replace()           atomic move into place
+
+C. THREADING
+------------
+  GUI thread: all widgets. Worker QThread: import / generate / export. Results return by
+  Qt signals into bound @Slot methods of MainWindow (lambdas in workers segfault in
+  PySide6 - do not reintroduce them). Cancel = threading.Event polled by CP-SAT callback.
+
+D. SHEETS IN THE EXPORT
+-----------------------
+  1 Roster                 employee x day grid (status codes)
+  2 Team Summary           per team/location/shift counts
+  3 Employee Rotation      week-by-week shift per employee
+  4 Assignment Detail      one row per employee-day with times
+  5 Shift Timings & Policy shift definitions and policy chosen
+  6 Validation & Exceptions  hard errors, warnings, soft gaps, overrides
+  7 Employees              input roster (re-importable)
+  8 Rotation History       carry-forward for next month
+  9 Coverage               coverage rules in force
+ 10 Policy                 full policy snapshot incl. weekend acknowledgement
+

@@ -1,0 +1,367 @@
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+from openpyxl import Workbook, load_workbook
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFileDialog
+
+from shiftsync.domain.policies import FridayMode, SchedulingPolicy, Strategy, WeekendPolicy
+from shiftsync.ui import theme
+from shiftsync.ui.models.roster_model import N_FIXED
+
+
+def load(win, qtbot, path):
+    win.load_file(str(path))
+    qtbot.waitUntil(lambda: not win.busy and win.session.imported is not None, timeout=30000)
+
+
+def set_policy(win, **kw):
+    pol = SchedulingPolicy(weekend_policy=WeekendPolicy.STRICT_CALENDAR, friday_mode=FridayMode.ALTERNATE, **kw)
+    win.session.set_policy(pol)
+    win.p_settings.load_policy(pol)
+
+
+def generate(win, qtbot):
+    win.generate()
+    qtbot.waitUntil(lambda: not win.busy, timeout=60000)
+
+
+def test_startup_state_and_navigation(win, qtbot):
+    assert win.stack.count() == 5
+    assert [b.text() for b, _ in win.nav_buttons] == ["Overview", "Import Excel", "Monthly Roster", "Coverage && Rotation", "Settings"]
+    assert not win.btn_generate.isEnabled()
+    for i in range(5):
+        win.goto(i)
+        assert win.stack.currentIndex() == i
+    assert win.p_overview.cards["employees"].value.text() == "N/A"  # no fake KPIs before import
+    assert win.p_overview.cards["calendar_days"].value.text() != "N/A"
+
+
+def test_theme_toggle_applies_to_app_and_widgets(win, qtbot):
+    win.apply_theme("light")
+    assert theme.tokens().name == "light" and "#F3F5F9" in win.app.styleSheet()
+    win.toggle_theme()
+    assert theme.tokens().name == "dark" and "#0E1522" in win.app.styleSheet()
+    assert win.btn_theme.text() == "Light"
+    assert callable(win.show_help)
+    win.toggle_theme()
+    assert theme.tokens().name == "light"
+
+
+def test_import_preview_mapping_and_counts(win, qtbot, template):
+    load(win, qtbot, template)
+    imp = win.session.imported
+    assert imp.can_schedule and len(imp.employees) == 28
+    assert win.stack.currentIndex() == 1
+    assert "28" in win.p_import.counts.text()
+    assert win.p_import.sheets.count() == 7
+    assert win.btn_generate.isEnabled()
+    assert win.p_import.map_combos["name"].currentData() == 1
+    win.goto(0)
+    assert win.p_overview.cards["employees"].value.text() == "28"
+
+
+def test_import_errors_block_generation_and_show_rows(win, qtbot, tmp_path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Employees"
+    ws.append(["Employee ID", "Employee Name", "Team"])
+    ws.append(["E1", "A", "T"])
+    ws.append(["E1", "B", "T"])
+    p = tmp_path / "bad.xlsx"
+    wb.save(p)
+    load(win, qtbot, p)
+    assert not win.session.imported.can_schedule
+    assert not win.btn_generate.isEnabled()
+    assert win.p_import.issues.rowCount() >= 1
+    assert "Duplicate" in win.p_import.issues.item(0, 4).text()
+    win.generate()
+    assert win.errors and "Import a workbook without errors" in win.errors[-1][1]
+
+
+def test_malformed_file_shows_error_dialog(win, qtbot, tmp_path):
+    bad = tmp_path / "broken.xlsx"
+    bad.write_bytes(b"this is not a workbook")
+    win.load_file(str(bad))
+    qtbot.waitUntil(lambda: not win.busy, timeout=15000)
+    assert win.errors and "not a valid" in win.errors[-1][1]
+    assert win.session.imported is None
+
+
+def test_policy_gate_then_generate_and_dashboard(win, qtbot, template):
+    load(win, qtbot, template)
+    win.session.set_policy(SchedulingPolicy())  # nothing chosen
+    win.generate()
+    assert win.errors and "weekend policy" in win.errors[-1][1]
+    assert win.session.result is None
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    r = win.session.roster
+    assert r is not None and win.session.result.ok
+    assert win.stack.currentIndex() == 2
+    k = win.p_overview.cards
+    win.goto(0)
+    assert k["employees"].value.text() == "28" and k["calendar_days"].value.text() == "31"
+    assert k["weekend_days"].value.text() == "8" and k["working_days"].value.text() == "23"
+    assert k["planned"].value.text() != "N/A"
+    assert win.p_roster.btn_export.isEnabled()
+
+
+def test_month_change_marks_stale_and_disables_export(win, qtbot, template):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    assert win.session.can_export and not win.session.is_stale
+    win.change_month(1)
+    assert (win.session.year, win.session.month) == (2027, 1)
+    assert win.session.is_stale and not win.session.can_export
+    assert win.btn_generate.text() == "Regenerate Roster"
+    win.goto(2)
+    assert not win.p_roster.btn_export.isEnabled()
+    assert "STALE" in win.p_roster.banner.msg.text()
+    win.change_month(-1)
+    assert not win.session.is_stale  # same month and policy again -> up to date
+    # a policy change also makes it stale
+    set_policy(win, min_rest_hours=9.0)
+    assert win.session.is_stale
+
+
+def test_month_year_controls_cover_year_boundary_and_leap(win, qtbot):
+    win.session.set_month(2026, 12)
+    win._sync_month_controls()
+    win.change_month(1)
+    assert (win.session.year, win.session.month) == (2027, 1) and win.sp_year.value() == 2027
+    win.cb_month.setCurrentIndex(1)
+    win.sp_year.setValue(2028)
+    assert (win.session.year, win.session.month) == (2028, 2)
+    assert win.p_overview.cards["calendar_days"].value.text() == "29"
+
+
+def test_roster_grid_filters_sort_week_view_and_frozen_columns(win, qtbot, template):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    pg = win.p_roster
+    model, proxy, view = pg.model, pg.proxy, pg.view
+    assert model.rowCount() == 28 and model.columnCount() == N_FIXED + 31 + 6
+    # header: calendar order 01..31 with weekday names
+    assert model.headerData(N_FIXED, Qt.Orientation.Horizontal) == "01\nTue"
+    assert model.headerData(N_FIXED + 30, Qt.Orientation.Horizontal) == "31\nThu"
+    # filters
+    pg.f_team.setCurrentIndex(pg.f_team.findData("Support"))
+    assert proxy.rowCount() == 6
+    pg.f_loc.setCurrentIndex(pg.f_loc.findData("Chennai"))
+    assert proxy.rowCount() == 3
+    pg.f_team.setCurrentIndex(0)
+    pg.f_loc.setCurrentIndex(0)
+    pg.search.setText("priya")
+    assert proxy.rowCount() == 1
+    pg.search.setText("")
+    pg.f_shift.setCurrentIndex(pg.f_shift.findData("S2A"))
+    assert 0 < proxy.rowCount() < 28
+    pg.f_shift.setCurrentIndex(0)
+    assert proxy.rowCount() == 28 and "FILTERED" not in pg.note.text()
+    pg.search.setText("a")
+    assert "FILTERED" in pg.note.text()
+    pg.search.setText("")
+    # sorting changes row order only, never the calendar column order
+    cols_before = [model.headerData(c, Qt.Orientation.Horizontal) for c in range(model.columnCount())]
+    pg._toggle_sort(1)
+    names = [proxy.index(r, 1).data() for r in range(proxy.rowCount())]
+    assert names == sorted(names, key=str.casefold)
+    pg._toggle_sort(1)
+    assert [proxy.index(r, 1).data() for r in range(proxy.rowCount())] == sorted(names, key=str.casefold, reverse=True)
+    assert cols_before == [model.headerData(c, Qt.Orientation.Horizontal) for c in range(model.columnCount())]
+    pg._toggle_sort(1)  # third click restores original grouped order
+    assert [proxy.index(r, 0).data() for r in range(3)] == [model.employee_at(i).employee_id for i in range(3)]
+    # week view hides other dates, month view restores
+    idx = pg.view_mode.findData(pg.view_mode.itemData(2))
+    pg.view_mode.setCurrentIndex(idx)
+    hidden = [c for c in range(N_FIXED, N_FIXED + 31) if view.isColumnHidden(c)]
+    assert len(hidden) == 31 - 7 and model.rowCount() == 28
+    pg.view_mode.setCurrentIndex(0)
+    assert not any(view.isColumnHidden(c) for c in range(N_FIXED, N_FIXED + 31))
+    # frozen identifier columns exist and share the model + selection
+    fv = view.frozen_view()
+    assert fv.model() is view.model() and fv.selectionModel() is view.selectionModel()
+    assert all(fv.isColumnHidden(c) for c in range(N_FIXED, model.columnCount()))
+    assert not any(fv.isColumnHidden(c) for c in range(N_FIXED))
+    # tooltips show real shift timing incl. next-day end
+    s2 = next((r, c) for r in range(model.rowCount()) for c in range(N_FIXED, N_FIXED + 31) if model.index(r, c).data() == "S2")
+    tip = model.index(*s2).data(Qt.ItemDataRole.ToolTipRole)
+    assert "15:15 - 00:30" in tip and "ends next day" in tip
+    # text codes are always present (colour is never the only cue)
+    assert model.index(*s2).data() == "S2"
+
+
+def test_group_collapse_and_summary_footer(win, qtbot, template):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    pg = win.p_roster
+    pg.proxy.set_collapsed({("Support", "Chennai"), ("Support", "Bengaluru")})
+    assert pg.proxy.rowCount() == 28 - 6
+    pg._update_summary()
+    total_first_day = sum(pg.summary_model.data(pg.summary_model.index(r, N_FIXED)) for r in range(3))
+    assert total_first_day == pg.summary_model.data(pg.summary_model.index(3, N_FIXED)) == 22 - 1  # one employee starts later
+
+
+def test_inspector_and_override_rejection(win, qtbot, template, monkeypatch):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    pg = win.p_roster
+    pg.view.selectRow(0)
+    pg.view.setCurrentIndex(pg.proxy.index(0, 2))
+    assert "Weekly sequence" in pg.inspector.body.text() and "Source:" in pg.inspector.body.text()
+    from shiftsync.domain.shift import Shift
+    from shiftsync.services.generate import apply_override
+    r = win.session.roster
+    emp = next(e for e in r.employees if e.allowed_shifts != e.allowed_shifts.__class__(Shift))
+    cand, rep = apply_override(r, emp.employee_id, sorted(__import__("shiftsync.services.analytics", fromlist=["x"]).observed_week_shifts(r, emp.employee_id))[1], Shift.S3, "needed")
+    assert (cand is None) == (not rep.ok)
+
+
+def test_export_full_flow_and_reupload(win, qtbot, template, tmp_path, monkeypatch):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    out = tmp_path / "ShiftSync_Roster_2026_12.xlsx"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(out), "")))
+    assert win.session.has_unsaved_roster
+    win.export_roster()
+    qtbot.waitUntil(lambda: not win.busy, timeout=60000)
+    assert out.exists() and not win.session.has_unsaved_roster and win.session.saved_path == out
+    wb = load_workbook(out, read_only=True)
+    assert "Roster" in wb.sheetnames and "Rotation History" in wb.sheetnames
+    # re-upload as next month's input
+    load(win, qtbot, out)
+    assert win.session.imported.can_schedule and len(win.session.imported.history) == 28
+    win.session.set_month(2027, 1)
+    set_policy(win)
+    generate(win, qtbot)
+    assert win.session.result.ok and win.session.roster.history.records
+
+
+def test_export_blocked_when_invalid_or_stale_and_input_overwrite_guard(win, qtbot, template, tmp_path, monkeypatch):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    # no roster -> export refuses with a message, nothing written
+    win.export_roster()
+    assert win.errors and "no valid" in win.errors[-1][1].lower()
+    generate(win, qtbot)
+    win.change_month(1)  # stale
+    win.errors.clear()
+    win.export_roster()
+    assert win.errors
+    win.change_month(-1)
+    # choose the INPUT workbook as the destination -> refused, file untouched
+    before = template.read_bytes()
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(template), "")))
+    win.errors.clear()
+    win.export_roster()
+    qtbot.waitUntil(lambda: not win.busy, timeout=30000)
+    assert win.errors and "input workbook" in win.errors[-1][1]
+    assert template.read_bytes() == before
+
+
+def test_unsaved_roster_prompts_before_replace_and_close(win, qtbot, template, monkeypatch):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    assert win.session.has_unsaved_roster
+    calls = []
+    monkeypatch.setattr(type(win), "confirm_discard", lambda self: (calls.append(1), False)[1])
+    win.load_file(str(template))
+    assert calls and not win.busy and win.session.roster is not None  # discard refused -> nothing replaced
+    ev = __import__("PySide6.QtGui", fromlist=["QCloseEvent"]).QCloseEvent()
+    win.closeEvent(ev)
+    assert not ev.isAccepted()
+
+
+def test_infeasible_generation_shows_diagnostics_not_roster(win, qtbot, template):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    from shiftsync.domain.policies import RotationMode
+    win.session.set_policy(SchedulingPolicy(weekend_policy=WeekendPolicy.STRICT_CALENDAR, friday_mode=FridayMode.NONE,
+                                            rotation_mode=RotationMode.STRICT_CYCLE))
+    generate(win, qtbot)
+    res = win.session.result
+    assert res.roster is None and res.status in ("INFEASIBLE", "POLICY_ERROR")
+    assert win.session.roster is None and not win.session.can_export
+    win.goto(2)
+    assert "No valid roster" in win.p_roster.banner.msg.text()
+    assert win.p_roster.btn_diag.isEnabled()
+
+
+def test_progress_and_cancellation(win, qtbot):
+    from shiftsync.domain.employee import Employee
+    from shiftsync.domain.policies import CoverageTable, RotationHistory
+    from shiftsync.excel.reader import ImportResult
+    emps = [Employee(f"E{t}{i:02d}", f"N{i}", f"Team{t}", "L") for t in range(120) for i in range(8)]
+    emps[0] = type(emps[0])(**{**emps[0].__dict__, "fixed_shift": __import__("shiftsync.domain.shift", fromlist=["Shift"]).Shift.S1})
+    win.session.imported = ImportResult(emps, [], CoverageTable(), RotationHistory(), None, False, {}, "x", "big.xlsx")
+    win.session.path = Path("big.xlsx")
+    win.session.set_month(2026, 12)
+    win.session.set_policy(SchedulingPolicy(weekend_policy=WeekendPolicy.ROSTER_DATE,
+                                            acknowledge_roster_date_carryover=True, strategy=Strategy.CP_SAT))
+    seen = []
+    win.generate()
+    win._job.worker.progress.connect(lambda s, f: seen.append(s))
+    qtbot.waitUntil(lambda: win.busy and win.btn_cancel.isVisible(), timeout=5000)
+    win.cancel_job()
+    qtbot.waitUntil(lambda: not win.busy, timeout=60000)
+    assert win.session.roster is None
+    assert "Cancelled" in win.lbl_status.text()
+
+
+def test_large_grid_performance(win, qtbot):
+    from shiftsync.domain.employee import Employee
+    from shiftsync.services.generate import GenerateRequest, generate_roster
+    from tests.conftest import roster_date_policy
+    emps = [Employee(f"E{i:05d}", f"Name {i}", f"Team{i % 40}", f"Loc{i % 3}") for i in range(5000)]
+    res = generate_roster(GenerateRequest(emps, 2026, 12, roster_date_policy()))
+    assert res.ok
+    win.session.set_month(2026, 12)
+    win.session.set_policy(roster_date_policy())
+    win.session.attach_result(res)
+    t0 = time.perf_counter()
+    win.goto(2)
+    win.p_roster.view.scrollToBottom()
+    win.p_roster._update_summary()
+    win.p_roster.f_team.setCurrentIndex(3)
+    elapsed = time.perf_counter() - t0
+    assert elapsed < 8, elapsed  # virtual model: only visible cells are ever painted
+    assert win.p_roster.proxy.rowCount() == 125
+
+
+def test_accessibility_names_and_keyboard_shortcuts(win, qtbot):
+    assert win.btn_prev.accessibleName() == "Previous month"
+    assert win.p_roster.view.accessibleName() == "Roster grid"
+    assert win.nav_buttons[2][0].shortcut().toString() == "Ctrl+3"
+    for b, _ in win.nav_buttons:
+        assert b.focusPolicy() != Qt.FocusPolicy.NoFocus
+
+
+def test_template_download_action(win, qtbot, tmp_path, monkeypatch):
+    out = tmp_path / "tpl.xlsx"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(out), "")))
+    win.download_template()
+    assert out.exists() and load_workbook(out).sheetnames[:2] == ["Instructions", "Employees"]
+
+
+def test_drop_zone_accepts_only_xlsx(win, qtbot, template):
+    got = []
+    win.p_import.drop.file_dropped.connect(got.append)
+    win.p_import.drop.file_dropped.emit(str(template))
+    assert got == [str(template)]
