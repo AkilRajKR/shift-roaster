@@ -398,7 +398,7 @@ class _Inspector(QFrame):
         if not reason.toPlainText().strip():
             QMessageBox.warning(self, "Override", "A reason is required.")
             return
-        cand, rep = apply_override(r, self.emp.employee_id, wk.currentData(), sh_cb.currentData(), reason.toPlainText())
+        cand, rep = apply_override(r, self.emp.employee_id, wk.currentData(), Shift(sh_cb.currentData()), reason.toPlainText())
         if cand is None:
             QMessageBox.critical(self, "Override rejected", "The override breaks hard rules and was NOT applied:\n\n"
                                  + "\n".join(f"- {i.message}" for i in rep.errors[:8]))
