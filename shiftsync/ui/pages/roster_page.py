@@ -31,8 +31,8 @@ from ..models.roster_model import N_FIXED, RosterFilterProxy, RosterTableModel, 
 from ..widgets.cards import Banner
 from ..widgets.frozen_table import FrozenTableView, ShiftCellDelegate
 
-DATE_COL_W = 50
-FIXED_W = (92, 170, 130, 110)
+DATE_COL_W = 44
+FIXED_W = (78, 132, 100, 84)
 
 
 class RosterPage(QWidget):
@@ -53,6 +53,10 @@ class RosterPage(QWidget):
         self.btn_export.clicked.connect(self.win.export_roster)
         self.btn_diag = QPushButton("Export diagnostic report...")
         self.btn_diag.clicked.connect(self.win.export_diagnostics)
+        self.btn_cov = QPushButton("Coverage details")
+        self.btn_cov.setToolTip("Head-count per day and shift, soft target gaps, rotation exceptions and validation messages")
+        self.btn_cov.clicked.connect(lambda: self.win.goto(2))
+        top.addWidget(self.btn_cov)
         top.addWidget(self.btn_diag)
         top.addWidget(self.btn_export)
         lay.addLayout(top)
@@ -128,7 +132,7 @@ class RosterPage(QWidget):
         split.addWidget(left)
         split.addWidget(self.inspector)
         split.setStretchFactor(0, 4)
-        split.setSizes([900, 280])
+        split.setSizes([1000, 230])
         lay.addWidget(split, 1)
 
         self._groups_menu_items: list[tuple[str, str]] = []
@@ -198,8 +202,8 @@ class RosterPage(QWidget):
             self.view.setColumnWidth(c, DATE_COL_W)
             self.summary.setColumnWidth(c, DATE_COL_W)
         for c in range(N_FIXED + n, self.model.columnCount()):
-            self.view.setColumnWidth(c, 54)
-            self.summary.setColumnWidth(c, 54)
+            self.view.setColumnWidth(c, 50)
+            self.summary.setColumnWidth(c, 50)
         self.view.frozen_view().setFixedHeight(self.view.height())
         self.view_mode.blockSignals(True)
         self.view_mode.clear()
@@ -251,7 +255,7 @@ class RosterPage(QWidget):
             for c, w in enumerate(FIXED_W):
                 self.summary.setColumnWidth(c, w)
             for c in range(N_FIXED, self.summary_model.columnCount()):
-                self.summary.setColumnWidth(c, DATE_COL_W if c < N_FIXED + r.info.days else 54)
+                self.summary.setColumnWidth(c, DATE_COL_W if c < N_FIXED + r.info.days else 50)
 
     def _note(self) -> None:
         r = self.model.roster
@@ -322,7 +326,7 @@ class _Inspector(QFrame):
         super().__init__()
         self.page = page
         self.setObjectName("card")
-        self.setMinimumWidth(250)
+        self.setMinimumWidth(210)
         lay = QVBoxLayout(self)
         self.title = QLabel("Employee inspector")
         self.title.setObjectName("h2")
@@ -347,6 +351,8 @@ class _Inspector(QFrame):
         lines = [f"<b>{e.name}</b><br>{e.employee_id} &middot; {e.team} / {e.location}" + (f"<br>Phone: {e.phone}" if e.phone else ""),
                  f"<span style='color:gray'>Source: {e.source or 'n/a'}</span>",
                  f"<br><b>Totals</b>: S1 {t.s1} &middot; S2 {t.s2} &middot; S3 {t.s3} &middot; work {t.workdays} &middot; WO {t.wo} &middot; other {t.other}",
+                 f"<b>Planned hours</b>: {t.hours:g} h this month"
+                 + (f" (includes {t.sat_tail:g} h on Saturdays: Friday S2 ends 00:30)" if t.sat_tail else ""),
                  "<br><b>Weekly sequence</b>"]
         for m, sh in obs:
             ds = [d for d in r.dates if d - timedelta(days=d.weekday()) == m]

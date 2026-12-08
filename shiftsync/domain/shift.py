@@ -103,6 +103,26 @@ def interval_for(d: date, code: str, tz: tzinfo, alt_end: time = time(23, 45)) -
     return None
 
 
+def nominal_hours(code: str, alt_end: time = time(23, 45)) -> float:
+    """Clock length of one shift in hours: S1/S2/S3 = 9.25 h, S2A = 15:15 to ``alt_end``. Not DST-adjusted."""
+    if code in ("S1", "S2", "S3"):
+        d = SHIFT_DEFS[Shift(code)]
+        start, end = d.start, d.end
+        mins = (end.hour * 60 + end.minute) - (start.hour * 60 + start.minute)
+        return (mins + (1440 if d.ends_next_day else 0)) / 60.0
+    if code == S2A:
+        return ((alt_end.hour * 60 + alt_end.minute) - (15 * 60 + 15)) / 60.0
+    return 0.0
+
+
+def saturday_tail_hours(d: date, code: str) -> float:
+    """Part of a Friday S2 that falls after midnight, i.e. on Saturday (00:00-00:30 = 0.5 h)."""
+    if code == "S2" and d.weekday() == 4:
+        end = SHIFT_DEFS[Shift.S2].end
+        return (end.hour * 60 + end.minute) / 60.0
+    return 0.0
+
+
 def _mk(d1: date, t1: time, d2: date, t2: time, tz: tzinfo) -> tuple[datetime, datetime]:
     return datetime.combine(d1, t1, tzinfo=tz), datetime.combine(d2, t2, tzinfo=tz)
 

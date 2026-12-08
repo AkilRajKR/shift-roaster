@@ -9,7 +9,19 @@ from datetime import date, datetime, timedelta
 from ..domain.employee import Employee, norm_key
 from ..domain.policies import HistoryRecord, PoolBy
 from ..domain.roster import Roster
-from ..domain.shift import LV, NA, WO, WORK_CODES, XO, Shift, get_tz, interval_for, shift_of_code
+from ..domain.shift import (
+    LV,
+    NA,
+    WO,
+    WORK_CODES,
+    XO,
+    Shift,
+    get_tz,
+    interval_for,
+    nominal_hours,
+    saturday_tail_hours,
+    shift_of_code,
+)
 from ..scheduling.allocation import balanced_counts
 
 Tri = tuple[int | None, int | None, int | None]
@@ -23,21 +35,27 @@ class Totals:
     workdays: int
     wo: int
     other: int
+    hours: float = 0.0  # planned clock hours for the month (shift length, counted on the day the shift starts)
+    sat_tail: float = 0.0  # of which Saturday 00:00-00:30 carried over from Friday S2 shifts
 
 
 def employee_totals(roster: Roster, employee_id: str) -> Totals:
     codes = roster.codes[employee_id]
     c = [0, 0, 0]
     wo = other = 0
-    for code in codes:
+    hours = tail = 0.0
+    alt_end = roster.policy.friday_alt_end
+    for d, code in zip(roster.dates, codes, strict=True):
         sh = shift_of_code(code)
         if sh is not None:
             c[sh.idx] += 1
+            hours += nominal_hours(code, alt_end)
+            tail += saturday_tail_hours(d, code)
         elif code == WO:
             wo += 1
         elif code in (LV, NA, XO):
             other += 1
-    return Totals(c[0], c[1], c[2], sum(c), wo, other)
+    return Totals(c[0], c[1], c[2], sum(c), wo, other, round(hours, 4), round(tail, 4))
 
 
 @dataclass(frozen=True)
@@ -131,7 +149,8 @@ def team_shift_table(roster: Roster, team: str | None = None) -> tuple[list[date
         obs = observed_week_shifts(roster, e.employee_id)
         t = employee_totals(roster, e.employee_id)
         rows.append({"id": e.employee_id, "name": e.name, "team": e.team, "location": e.location, "phone": e.phone,
-                     "weeks": [obs.get(m) for m in mondays], "s1": t.s1, "s2": t.s2, "s3": t.s3})
+                     "weeks": [obs.get(m) for m in mondays], "s1": t.s1, "s2": t.s2, "s3": t.s3,
+                     "days": t.workdays, "hours": t.hours})
     return mondays, rows
 
 

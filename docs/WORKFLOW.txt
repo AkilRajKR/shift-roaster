@@ -4,36 +4,28 @@ SHIFTSYNC 2.0 - WORKING FLOW
 A. USER-LEVEL FLOW (what the person does)
 -----------------------------------------
  1. Start the app:            python -m shiftsync        (add --dark or --light)
- 2. IMPORT page
-      - "Download template" gives ShiftSync_Template (blank or with synthetic sample rows).
-      - Fill the Employees sheet (Employee Name + Team required; ID, Location, Phone Number, Allowed
-        Shifts, Fixed Shift, Start/End Date, Active optional). Optional sheets: Coverage,
-        Policy, Rotation History, Availability (leave).
-      - "Open workbook" -> the file is inspected (safety checks) and imported.
-      - Row problems are listed with sheet/row/message. ERROR rows are excluded;
-        "Export import errors" saves them to an .xlsx. You cannot continue with 0 valid rows.
- 3. SETTINGS page
-      - Month + year (28/29/30/31 days handled automatically).
-      - Weekend policy: you MUST choose STRICT_CALENDAR or ROSTER_DATE.
-          ROSTER_DATE also needs the acknowledgement tick-box.
-          STRICT_CALENDAR needs a Friday mode: ALTERNATE (S2A) / EXEMPT (XO) / NONE.
-      - Rotation mode, overflow shift, anchor strategy, pool-by, rest hours, solver time limit.
- 4. Click GENERATE (overview or roster page). A background worker runs; progress and Cancel
-    are shown. The UI never freezes.
- 5. ROSTER page: frozen name columns, colour+glyph+text-code cells (never colour only),
-    search / filter by team, location, shift. Double-click a week cell to override
-    (re-validated; errors rejected, warnings need confirmation).
-    LEAVE & FIXED SHIFTS (button in the top bar and on the Import page; opens only on request):
-      step 1 choose a team -> step 2 choose an employee -> step 3 fixed shift, start date, last working day,
-      planned leave ranges (Add leave / Remove selected) -> Save this employee. Changes live in memory;
-      a roster generated earlier becomes STALE and must be regenerated. Leave days become LV in the roster.
-    NEW ROSTER (top bar): confirms if the roster is unsaved, clears import + roster, keeps month and policy,
-      and returns to Import (step 1) so another roster can be produced.
-    COLUMN MAPPING is hidden (columns are auto-detected). The "Column mapping..." button on the Import page
-      shows it; it also opens by itself when the import has errors.
-    OVERVIEW dashboard: the Team filter lists every team; picking one shows that team's people
-    with the shift (S1/S2/S3) they work in each Monday-week of the month, plus phone numbers.
- 6. COVERAGE page: per-day, per-shift headcount vs target/min/max, fairness charts.
+ 2. OVERVIEW (the only landing screen; nothing scrolls vertically, it fills the window)
+      - A single large "Choose workbook" button opens the local-disk file picker. Select the .xlsx.
+        The file is inspected (safety checks) and imported; columns are auto-detected. There is no
+        template button, no column-mapping panel and no validation-result panel. If rows are bad, a
+        short banner says how many were skipped.
+      - Required column: Employee Name + Team. Optional: ID, Location, Phone Number, Allowed Shifts,
+        Fixed Shift, Start/End Date, Active; optional sheets Coverage, Policy, Rotation History, Availability.
+ 3. Top bar: Choose workbook | Leave & fixed shifts | New roster | Settings | Generate Roster | Dark | Help.
+      - Settings (month, year, weekend policy, pooling, rest hours, 48 h weekly cap, solver time).
+        Default: ROSTER_DATE weekend policy (acknowledged), pooling per team, 48 h weekly cap.
+ 4. Click GENERATE. A worker thread runs; progress and Cancel are shown. If no weekend policy was
+    ever chosen, a small dialog asks for it first.
+ 5. After generating, the Overview shows 8 KPI cards, the per-team shift table (S1/S2/S3 per week,
+    Days, Hours) with the Team filter, and tabbed charts. Hours = 9.25 h per working day, plus the
+    0.5 h Saturday tail of a Friday S2 (it ends 00:30 on Saturday) so planned hours are exact: no extra work.
+    MONTHLY ROSTER page (nav item 2): frozen name columns, colour+glyph+text-code cells, search/filters,
+    totals S1,S2,S3,Work,WO,Other,Hours, inspector with phone + planned hours. Double-click a week cell to
+    override (re-validated). "Coverage details" opens the coverage page; Settings has a way back.
+    LEAVE & FIXED SHIFTS (top bar): team -> employee -> fixed shift, start/end dates, planned leave.
+      A roster generated earlier becomes STALE. Leave days become LV.
+    NEW ROSTER (top bar): confirms if unsaved, clears import + roster, keeps month and policy.
+ 6. COVERAGE page (via Monthly Roster): headcount vs target/min/max, fairness charts.
  7. Validation: hard errors block export. Soft target gaps and warnings need a tick-box
     acknowledgement.
  8. EXPORT: choose a file name. Output has 10 sheets and the carry-forward history.

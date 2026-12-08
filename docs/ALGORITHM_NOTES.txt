@@ -178,3 +178,11 @@ grows with total headcount, only with pool size. Measured numbers: docs/BENCHMAR
   any jurisdiction. Check local labour law separately.
 - Export is always the full roster, never a filtered view.
 - No multi-month optimisation: continuity is by carry-forward, month by month.
+
+
+12. PLANNED HOURS (v2.3.0)
+  S1, S2, S3 are each 9.25 h. A Friday S2 ends 00:30 on Saturday, so it carries a 0.5 h Saturday tail;
+  S2A ends 23:45 and has none. Planned hours per person = 9.25 x working days; the Saturday tail is part of
+  that 9.25 h (reported separately as sat_tail), so nobody is planned beyond shift length: no extra work.
+  Totals: shift.nominal_hours / saturday_tail_hours -> analytics.employee_totals(hours, sat_tail).
+  The 48 h weekly cap (H6) is checked by the independent validator against these hours.

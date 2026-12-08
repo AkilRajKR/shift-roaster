@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QStackedWidget,
     QTextBrowser,
@@ -30,8 +31,6 @@ from PySide6.QtWidgets import (
 )
 
 from .. import __version__
-from ..excel.reader import ImportOptions
-from ..excel.template import write_template
 from ..scheduling.calendar_utils import MAX_YEAR, MIN_YEAR
 from ..services.export import (
     ExportRefused,
@@ -43,7 +42,6 @@ from ..services.session import Session
 from . import theme
 from .icons import logo_icon, make_icon
 from .pages.coverage_page import CoveragePage
-from .pages.import_page import ImportPage
 from .pages.overview import OverviewPage
 from .pages.roster_page import RosterPage
 from .pages.settings_page import SettingsPage
@@ -54,20 +52,27 @@ from .workers.workers import ExportWorker, GenerateWorker, ImportWorker, Job
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December"]
 HELP_HTML = """
-<h2>ShiftSync 2.0 - quick help</h2>
+<h2>ShiftSync - quick help</h2>
 <ol>
-<li><b>Import Excel</b> - choose or drop a .xlsx workbook with Employee Name and Team (Employee ID and Location optional).
-Use <i>Download input template</i> for a ready-made example. The file is read-only and never uploaded.</li>
-<li><b>Select Month &amp; Year</b> - use the top bar. Changing the month after generating marks the roster stale.</li>
-<li><b>Review Settings</b> - you must pick the weekend policy. Friday S2 ends Saturday 00:30, so a fully work-free weekend
-and Friday S2 cannot both hold; the app never picks silently.</li>
-<li><b>Generate Roster</b> - runs locally. A strict independent validator checks every hard rule before anything is shown as valid.</li>
-<li><b>Download Excel</b> - saves ShiftSync_Roster_YYYY_MM.xlsx. Upload that same file next month to continue the rotation.</li>
+<li><b>Choose workbook</b> - opens a file picker; pick the .xlsx with your employees (Team, Employee Name, ID, Location,
+Phone Number). Columns are recognised automatically. The file is read-only and never uploaded.</li>
+<li><b>Select the month</b> in the top bar. Changing it after generating marks the roster stale.</li>
+<li><b>Generate Roster</b> - runs locally. Shifts rotate S1 &rarr; S2 &rarr; S3 each week inside each team. A strict
+independent validator checks every rule first.</li>
+<li><b>Overview</b> shows each team's shifts for the month (use the Team filter) with planned hours.
+<b>Monthly Roster</b> shows the day-by-day grid; <b>Download Excel...</b> saves it.</li>
+<li><b>Leave &amp; fixed shifts</b> - team, then employee, then fixed shift, start/end dates and planned leave.
+<b>New roster</b> starts again from the first step.</li>
 </ol>
-<p><b>Codes</b>: S1 General 09:00-18:15 &middot; S2 Evening 15:15-00:30(+1) &middot; S3 Night 00:15-09:30 &middot;
-WO weekly off &middot; LV leave &middot; NA not employed &middot; S2A Friday alternate evening &middot; XO approved exception off.</p>
+<p><b>Timing</b>: S1 09:00-18:15 &middot; S2 15:15-00:30 (+1 day) &middot; S3 00:15-09:30, each 9h15. A Friday S2 includes the
+extra half hour on Saturday (00:00-00:30); hours are counted on the day a shift starts. Weekly hours are capped at 48.</p>
+<p><b>Codes</b>: WO weekly off &middot; LV leave &middot; NA not employed &middot; S2A Friday alternate evening &middot; XO approved
+exception off.</p>
 <p>Everything runs offline in this one process: no AI, no network, no database. Closing the app discards session data.</p>
 """
+
+
+PAGE_OVERVIEW, PAGE_ROSTER, PAGE_COVERAGE, PAGE_SETTINGS = 0, 1, 2, 3
 
 
 class MainWindow(QMainWindow):
@@ -81,7 +86,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("ShiftSync 2.0 - Monthly Roster Scheduler")
         self.setWindowIcon(logo_icon())
         self.resize(1360, 860)
-        self.setMinimumSize(980, 640)
+        self.setMinimumSize(1100, 640)
         self.setAcceptDrops(True)
 
         root = QWidget()
@@ -93,7 +98,7 @@ class MainWindow(QMainWindow):
         # ---------------------------------------------------------- sidebar
         self.sidebar = QFrame()
         self.sidebar.setObjectName("sidebar")
-        self.sidebar.setFixedWidth(210)
+        self.sidebar.setFixedWidth(190)
         sv = QVBoxLayout(self.sidebar)
         sv.setContentsMargins(12, 14, 12, 12)
         sv.setSpacing(4)
@@ -110,9 +115,7 @@ class MainWindow(QMainWindow):
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
         self.nav_buttons: list[tuple[QPushButton, str]] = []
-        for i, (label, icon) in enumerate((("Overview", "overview"), ("Import Excel", "import"),
-                                           ("Monthly Roster", "calendar"), ("Coverage && Rotation", "rotation"),
-                                           ("Settings", "settings"))):
+        for i, (label, icon) in enumerate((("Overview", "overview"), ("Monthly Roster", "calendar"))):
             b = QPushButton(label)
             b.setObjectName("nav")
             b.setCheckable(True)
@@ -153,6 +156,11 @@ class MainWindow(QMainWindow):
         self.sp_year.setKeyboardTracking(False)
         self.lbl_file = QLabel("No workbook")
         self.lbl_file.setObjectName("muted")
+        self.btn_choose = QPushButton("Choose workbook")
+        self.btn_choose.setAccessibleName("Choose workbook: opens a file picker for your employee Excel file")
+        self.btn_choose.setToolTip("Open the file picker and select your employee Excel workbook")
+        self.btn_settings = QPushButton("Settings")
+        self.btn_settings.setToolTip("Weekend policy, rotation, rest and weekly-hour limits")
         self.btn_adjust = QPushButton("Leave && fixed shifts")
         self.btn_adjust.setAccessibleName("Team and employee adjustments: leave, fixed shift, start and end dates")
         self.btn_adjust.setToolTip("Set planned leave, a fixed shift or start/end dates for a person (team first, then employee)")
@@ -168,9 +176,12 @@ class MainWindow(QMainWindow):
         for w in (self.btn_prev, self.cb_month, self.sp_year, self.btn_next):
             tl.addWidget(w)
         tl.addSpacing(12)
+        self.lbl_file.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)  # yields space to the buttons
         tl.addWidget(self.lbl_file, 1)
+        tl.addWidget(self.btn_choose)
         tl.addWidget(self.btn_adjust)
         tl.addWidget(self.btn_new)
+        tl.addWidget(self.btn_settings)
         tl.addWidget(self.btn_generate)
         tl.addWidget(self.btn_theme)
         tl.addWidget(self.btn_help)
@@ -178,11 +189,11 @@ class MainWindow(QMainWindow):
 
         self.stack = QStackedWidget()
         self.p_overview = OverviewPage(self)
-        self.p_import = ImportPage(self)
         self.p_roster = RosterPage(self)
         self.p_coverage = CoveragePage(self)
         self.p_settings = SettingsPage(self)
-        self.pages = [self.p_overview, self.p_import, self.p_roster, self.p_coverage, self.p_settings]
+        # Only Overview and Monthly Roster are in the sidebar; coverage details and settings open from buttons.
+        self.pages = [self.p_overview, self.p_roster, self.p_coverage, self.p_settings]
         for p in self.pages:
             self.stack.addWidget(p)
         right.addWidget(self.stack, 1)
@@ -202,12 +213,14 @@ class MainWindow(QMainWindow):
 
         # -------------------------------------------------------- wiring
         self.nav_group.idClicked.connect(self.stack.setCurrentIndex)
-        self.stack.currentChanged.connect(lambda i: (self.nav_buttons[i][0].setChecked(True), self.pages[i].refresh()))
+        self.stack.currentChanged.connect(self._page_changed)
         self.btn_prev.clicked.connect(lambda: self.change_month(-1))
         self.btn_next.clicked.connect(lambda: self.change_month(1))
         self.cb_month.activated.connect(lambda _i: self._month_year_edited())
         self.sp_year.valueChanged.connect(lambda _v: self._month_year_edited())
         self.btn_generate.clicked.connect(self.generate)
+        self.btn_choose.clicked.connect(self.choose_file)
+        self.btn_settings.clicked.connect(lambda: self.goto(PAGE_SETTINGS))
         self.btn_adjust.clicked.connect(self.open_adjustments)
         self.btn_new.clicked.connect(self.start_new_roster)
         self.btn_theme.clicked.connect(self.toggle_theme)
@@ -217,7 +230,15 @@ class MainWindow(QMainWindow):
         self._sync_month_controls()
         self.apply_theme(theme_mode)
         self.nav_buttons[0][0].setChecked(True)
+        self._fix_topbar_widths()
         self.refresh_all()
+
+    def _fix_topbar_widths(self) -> None:
+        """Never clip a top-bar button label (size hints depend on the active style sheet)."""
+        for b in (self.btn_choose, self.btn_adjust, self.btn_new, self.btn_settings, self.btn_generate,
+                  self.btn_theme, self.btn_help):
+            b.setMinimumWidth(0)
+            b.setMinimumWidth(b.sizeHint().width() + 4)
 
     # =========================================================== theme/UI
     def apply_theme(self, mode: str) -> None:
@@ -252,6 +273,16 @@ class MainWindow(QMainWindow):
     def goto(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
 
+    def _page_changed(self, i: int) -> None:
+        if i < len(self.nav_buttons):
+            self.nav_buttons[i][0].setChecked(True)
+        else:  # coverage / settings are opened from buttons: no sidebar entry is highlighted
+            self.nav_group.setExclusive(False)
+            for b, _ in self.nav_buttons:
+                b.setChecked(False)
+            self.nav_group.setExclusive(True)
+        self.pages[i].refresh()
+
     # ============================================================ refresh
     def refresh_all(self) -> None:
         s = self.session
@@ -262,6 +293,7 @@ class MainWindow(QMainWindow):
         self.btn_adjust.setEnabled(bool(s.imported and s.imported.employees) and self._job is None)
         self.btn_new.setEnabled(self._job is None)
         self.btn_generate.setText("Regenerate Roster" if s.is_stale else "Generate Roster")
+        self._fix_topbar_widths()
         title = "ShiftSync 2.0"
         if s.has_unsaved_roster:
             title += " - unsaved roster"
@@ -450,20 +482,17 @@ class MainWindow(QMainWindow):
         w = ImportWorker(path)
         self._start_job(w, lambda r: self._import_done(path, r), "Importing workbook...", cancellable=False)
 
-    def reimport(self, options: ImportOptions) -> None:
-        if self.busy or not self.session.path:
-            return
-        path = str(self.session.path)
-        insp = self.session.inspection
-        w = ImportWorker(path, options, reuse=insp)
-        self._start_job(w, lambda r: self._import_done(path, r), "Re-importing with your mapping...", cancellable=False)
-
     def _import_done(self, path: str, result) -> None:
         insp, opts, res = result
         self.session.load_import(Path(path), insp, opts, res)
         self.p_settings.load_policy(self.session.policy)
-        self.goto(1)
+        self.goto(PAGE_OVERVIEW)
         self.refresh_all()
+        if res.errors:
+            lines = [f"- {i.sheet}, row {i.row or '?'}, {i.column}: {i.message}" for i in res.errors[:8]]
+            more = f"\n... and {len(res.errors) - 8} more." if len(res.errors) > 8 else ""
+            self.error("Workbook has errors", "Scheduling is blocked until these are fixed in the Excel file:\n\n"
+                       + "\n".join(lines) + more)
         if res.policy_found and res.meta.get("generatedfor"):
             self.lbl_status.setText(f"Workbook was generated for {res.meta['generatedfor']}; "
                                     f"selected month is {self.session.year}-{self.session.month:02d} - verify before generating.")
@@ -488,10 +517,9 @@ class MainWindow(QMainWindow):
         if not self.confirm_discard():
             return
         self.session.start_new()
-        self.p_import.refresh()
-        self.lbl_status.setText("Ready - import a workbook to start a new roster")
+        self.lbl_status.setText("Ready - choose a workbook to start a new roster")
         self.refresh_all()
-        self.goto(1)
+        self.goto(PAGE_OVERVIEW)
 
     # ============================================================ generate
     def primary_action(self) -> None:
@@ -515,7 +543,7 @@ class MainWindow(QMainWindow):
                 return
         problems = s.policy.problems()
         if problems:
-            self.goto(4)
+            self.goto(PAGE_SETTINGS)
             self.error("Review policy before generating", "\n\n".join(problems))
             return
         if s.has_unsaved_roster and not self.confirm("Replace roster", "Generating again replaces the unsaved roster. Continue?", "Replace"):
@@ -541,7 +569,7 @@ class MainWindow(QMainWindow):
         self.session.attach_result(res)
         self.refresh_all()
         if res.ok:
-            self.goto(2)
+            self.goto(PAGE_ROSTER)
             return
         lines = []
         for d in res.diagnostics:
@@ -638,16 +666,6 @@ class MainWindow(QMainWindow):
             self.lbl_status.setText(f"Error workbook saved: {out.name}")
         except (ExportRefused, OSError) as exc:
             self.error("Error export", str(exc))
-
-    def download_template(self) -> None:
-        chosen = self._ask_save("Save input template", "ShiftSync_Input_Template.xlsx")
-        if not chosen:
-            return
-        try:
-            out = write_template(chosen[0])
-            self.lbl_status.setText(f"Template saved: {out.name}")
-        except OSError as exc:
-            self.error("Template", str(exc))
 
 
 _ = (date, os)

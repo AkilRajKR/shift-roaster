@@ -5,14 +5,14 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QPushButton,
-    QScrollArea,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -26,73 +26,73 @@ from ..widgets.charts import HBarChart, HistogramChart, StackedBarChart
 
 
 class OverviewPage(QWidget):
+    """Single-screen dashboard: nothing needs vertical page scrolling; the space is shared by the team table and charts."""
+
     def __init__(self, win):
         super().__init__()
         self.win = win
         self.setObjectName("page")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        body.setObjectName("page")
-        scroll.setWidget(body)
-        lay = QVBoxLayout(body)
-        lay.setContentsMargins(22, 18, 22, 22)
-        lay.setSpacing(14)
+        self.stack = QStackedWidget()
+        outer.addWidget(self.stack)
 
+        # ---------------------------------------------------- empty state: one big button
+        empty = QWidget()
+        empty.setObjectName("page")
+        el = QVBoxLayout(empty)
+        el.addStretch(3)
+        self.btn_choose = QPushButton("Choose workbook")
+        self.btn_choose.setObjectName("primaryBig")
+        self.btn_choose.setMinimumSize(460, 110)
+        self.btn_choose.setAccessibleName("Choose workbook: opens a file picker for your employee Excel file")
+        self.btn_choose.clicked.connect(self.win.choose_file)
+        el.addWidget(self.btn_choose, 0, Qt.AlignmentFlag.AlignHCenter)
+        hint = QLabel("Opens a file picker on this computer. Pick the Excel (.xlsx) file with your employees.\n"
+                      "Team, name, ID, location and phone columns are recognised automatically. Nothing is uploaded.")
+        hint.setObjectName("muted")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        el.addSpacing(14)
+        el.addWidget(hint)
+        el.addStretch(4)
+        self.stack.addWidget(empty)
+
+        # ------------------------------------------------------------------- dashboard
+        dash = QWidget()
+        dash.setObjectName("page")
+        lay = QVBoxLayout(dash)
+        lay.setContentsMargins(18, 12, 18, 12)
+        lay.setSpacing(10)
+        hl = QHBoxLayout()
         title = QLabel("Overview")
         title.setObjectName("h1")
         self.subtitle = QLabel()
         self.subtitle.setObjectName("muted")
-        lay.addWidget(title)
-        lay.addWidget(self.subtitle)
-
-        # primary call to action: Import -> Select Month -> Generate -> Download
-        steps = QFrame()
-        steps.setObjectName("card")
-        sl = QHBoxLayout(steps)
-        sl.setContentsMargins(14, 12, 14, 12)
-        self.step_labels: list[QLabel] = []
-        for i, txt in enumerate(("1  Import Excel", "2  Select Month & Year", "3  Generate Roster", "4  Download Excel")):
-            lab = QLabel(txt)
-            lab.setObjectName("h2")
-            lab.setAccessibleName(f"Step {txt}")
-            self.step_labels.append(lab)
-            sl.addWidget(lab)
-            if i < 3:
-                sl.addWidget(QLabel("›"))
-        sl.addStretch(1)
-        self.cta = QPushButton("Import Excel")
-        self.cta.setObjectName("primary")
-        self.cta.setMinimumHeight(36)
-        self.cta.clicked.connect(self.win.primary_action)
-        sl.addWidget(self.cta)
-        lay.addWidget(steps)
-
+        hl.addWidget(title)
+        hl.addSpacing(12)
+        hl.addWidget(self.subtitle, 1)
+        lay.addLayout(hl)
         self.banner = Banner()
         lay.addWidget(self.banner)
 
-        grid = QGridLayout()
-        grid.setSpacing(10)
+        kl = QHBoxLayout()
+        kl.setSpacing(8)
         self.cards: dict[str, KpiCard] = {}
-        labels = [("employees", "Total employees"), ("teams", "Teams"), ("locations", "Locations"),
-                  ("calendar_days", "Calendar days"), ("working_days", "Working days (Mon-Fri)"),
-                  ("weekend_days", "Weekend days (Sat/Sun)"), ("planned", "Planned assignments"),
-                  ("coverage", "Target coverage"), ("rotation", "Rotation (non-cyclic moves)"),
-                  ("weeks", "Monday-based weeks")]
-        for i, (k, lab) in enumerate(labels):
+        for k, lab in (("employees", "Employees"), ("teams", "Teams"), ("calendar_days", "Calendar days"),
+                       ("working_days", "Working days (Mon-Fri)"), ("weekend_days", "Weekend days"),
+                       ("planned", "Planned shifts"), ("coverage", "Target coverage"), ("hours", "Planned hours")):
             c = KpiCard(lab)
+            c.setMinimumWidth(100)
             self.cards[k] = c
-            grid.addWidget(c, i // 5, i % 5)
-        lay.addLayout(grid)
+            kl.addWidget(c, 1)
+        lay.addLayout(kl)
 
-        # team shift view: separate filter showing each team's shifts for the month
+        main = QHBoxLayout()
+        main.setSpacing(12)
         tv = QFrame()
         tv.setObjectName("card")
         tl = QVBoxLayout(tv)
+        tl.setContentsMargins(12, 10, 12, 10)
         th = QHBoxLayout()
         t_title = QLabel("Team shifts for the month")
         t_title.setObjectName("h2")
@@ -101,7 +101,7 @@ class OverviewPage(QWidget):
         th.addWidget(QLabel("Team"))
         self.team_filter = QComboBox()
         self.team_filter.setAccessibleName("Team filter")
-        self.team_filter.setMinimumWidth(220)
+        self.team_filter.setMinimumWidth(200)
         self.team_filter.currentIndexChanged.connect(self._refresh_team_view)
         th.addWidget(self.team_filter)
         tl.addLayout(th)
@@ -112,16 +112,23 @@ class OverviewPage(QWidget):
         self.team_table = QTableWidget()
         self.team_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.team_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.team_table.setMinimumHeight(380)
         self.team_table.verticalHeader().setVisible(False)
-        tl.addWidget(self.team_table)
-        lay.addWidget(tv)
+        self.team_table.verticalHeader().setDefaultSectionSize(26)
+        tl.addWidget(self.team_table, 1)
+        main.addWidget(tv, 8)
 
-        mid = QHBoxLayout()
-        mid.setSpacing(14)
-        cal_card = QFrame()
-        cal_card.setObjectName("card")
-        cl = QVBoxLayout(cal_card)
+        self.tabs = QTabWidget()
+        self.tabs.setStyleSheet("QTabBar::tab { padding: 6px 9px; }")
+        self.tabs.setUsesScrollButtons(False)
+        self.c_week = StackedBarChart("Head-count by Monday week")
+        self.c_team = HBarChart("Assigned working days by team / location", stacked=True)
+        self.c_gap = HBarChart("Staffing gaps vs targets (head-count units)", stacked=False, unit="short")
+        self.c_gap.color_code = "S2"
+        self.c_bal = HistogramChart("Rotation balance (employees by weeks per shift)")
+        for name, w in (("Weeks", self.c_week), ("Teams", self.c_team), ("Gaps", self.c_gap), ("Balance", self.c_bal)):
+            self.tabs.addTab(w, name)
+        cal = QWidget()
+        cl = QVBoxLayout(cal)
         self.cal_title = QLabel()
         self.cal_title.setObjectName("h2")
         self.calendar = MiniCalendar()
@@ -131,45 +138,31 @@ class OverviewPage(QWidget):
         cl.addWidget(self.cal_title)
         cl.addWidget(self.calendar, 1)
         cl.addWidget(self.cal_note)
-        pol_card = QFrame()
-        pol_card.setObjectName("card")
-        pl = QVBoxLayout(pol_card)
-        t = QLabel("Policy summary")
-        t.setObjectName("h2")
+        self.tabs.addTab(cal, "Month")
         self.policy_text = QLabel()
         self.policy_text.setWordWrap(True)
         self.policy_text.setTextFormat(Qt.TextFormat.RichText)
         self.policy_text.setAlignment(Qt.AlignmentFlag.AlignTop)
-        pl.addWidget(t)
-        pl.addWidget(self.policy_text, 1)
-        mid.addWidget(cal_card, 2)
-        mid.addWidget(pol_card, 3)
-        lay.addLayout(mid)
-
-        ch = QGridLayout()
-        ch.setSpacing(14)
-        self.c_week = StackedBarChart("S1 / S2 / S3 head-count by Monday week")
-        self.c_team = HBarChart("Assigned working days by team / location", stacked=True)
-        self.c_gap = HBarChart("Staffing gaps vs targets (head-count units)", stacked=False, unit="short")
-        self.c_gap.color_code = "S2"
-        self.c_bal = HistogramChart("Rotation balance (employees by weeks per shift)")
-        for i, c in enumerate((self.c_week, self.c_team, self.c_gap, self.c_bal)):
-            f = QFrame()
-            f.setObjectName("card")
-            fl = QVBoxLayout(f)
-            fl.setContentsMargins(4, 4, 4, 4)
-            fl.addWidget(c)
-            ch.addWidget(f, i // 2, i % 2)
-        lay.addLayout(ch)
-        lay.addStretch(1)
+        self.policy_text.setContentsMargins(10, 10, 10, 10)
+        self.tabs.addTab(self.policy_text, "Policy")
+        main.addWidget(self.tabs, 3)
+        lay.addLayout(main, 1)
+        self.stack.addWidget(dash)
 
     # ------------------------------------------------------------------
     def refresh(self) -> None:
         s = self.win.session
-        info = month_info(s.year, s.month)
         imp = s.imported
-        self.subtitle.setText(f"{info.label}  |  " + (f"{imp.source_name} ({len(imp.employees)} employees)" if imp
-                                                      else "No workbook imported yet"))
+        info = month_info(s.year, s.month)
+        self.stack.setCurrentIndex(0 if imp is None else 1)
+        self._banner()
+        c = self.cards
+        c["calendar_days"].set_value(info.days)
+        c["working_days"].set_value(info.workdays)
+        c["weekend_days"].set_value(info.weekend_days)
+        if imp is None:
+            return
+        self.subtitle.setText(f"{info.label}  |  {imp.source_name} ({len(imp.employees)} employees)")
         self.cal_title.setText(f"{info.label} calendar")
         self.calendar.set_info(info)
         self.cal_note.setText(
@@ -178,25 +171,17 @@ class OverviewPage(QWidget):
             + (" (first week partial)" if info.weeks[0].is_partial else "")
             + (f"; leap year, February has {info.days} days" if info.is_leap and info.month == 2 else ""))
         r = s.roster
-        c = self.cards
-        c["calendar_days"].set_value(info.days)
-        c["working_days"].set_value(info.workdays)
-        c["weekend_days"].set_value(info.weekend_days)
-        c["weeks"].set_value(len(info.weeks))
-        if imp:
-            c["employees"].set_value(len(imp.employees))
-            c["teams"].set_value(len(imp.teams))
-            c["locations"].set_value(len(imp.locations))
-        else:
-            for k in ("employees", "teams", "locations"):
-                c[k].set_value(None)
+        c["employees"].set_value(len(imp.employees))
+        c["teams"].set_value(len(imp.teams))
         if r is not None:
             k = analytics.kpis(r)
             c["planned"].set_value(f"{k['planned_assignments']:,}")
             cov = k["coverage_pct"]
             c["coverage"].set_value(None if cov is None else f"{cov:.1f}%",
-                                    f"{k['shortage_units']} head-count unit(s) short" if cov is not None else "no targets")
-            c["rotation"].set_value(k["non_cyclic_transitions"], "weekly moves that are not S1>S2>S3>S1")
+                                    f"{k['shortage_units']} short" if cov is not None else "no targets")
+            tot = [analytics.employee_totals(r, e.employee_id) for e in r.employees]
+            hrs = [t.hours for t in tot]
+            c["hours"].set_value(f"{sum(hrs):,.1f}", f"{min(hrs):g}-{max(hrs):g} h per person" if hrs else "")
             rows = analytics.coverage_rows(r)
             self._fill_team_filter(r)
             self.c_week.set_data([(f"{m:%d %b}", v) for m, v in analytics.weekly_distribution(r, self._team())])
@@ -206,15 +191,13 @@ class OverviewPage(QWidget):
                                 "No staffing gaps: every soft target is met" if r else None)
             self.c_bal.set_balance(analytics.rotation_balance(r))
         else:
-            for k in ("planned", "coverage", "rotation"):
-                c[k].set_value(None)
+            for kk in ("planned", "coverage", "hours"):
+                c[kk].set_value(None)
             self.c_week.set_data([])
             self._fill_team_filter(None)
             self.c_team.set_rows([])
             self.c_gap.set_rows([], "N/A - no roster generated yet")
             self.c_bal.set_balance({})
-        self._banner()
-        self._steps()
         self.policy_text.setText(self._policy_html())
 
     # ---------------------------------------------------------- team filter / team shift table
@@ -250,7 +233,7 @@ class OverviewPage(QWidget):
             return
         mondays, rows = analytics.team_shift_table(r, self._team())
         heads = ["Employee ID", "Employee Name", "Team", "Location", "Phone"] + \
-                [f"Week of {m:%d %b}" for m in mondays] + ["S1 days", "S2 days", "S3 days"]
+                [f"{m:%d %b}" for m in mondays] + ["Days", "Hours"]
         t.setColumnCount(len(heads))
         t.setHorizontalHeaderLabels(heads)
         t.setRowCount(len(rows))
@@ -268,45 +251,33 @@ class OverviewPage(QWidget):
                     it.setBackground(QBrush(QColor(bg)))
                     it.setForeground(QBrush(QColor(fg)))
                 t.setItem(i, 5 + k, it)
-            for k, key in enumerate(("s1", "s2", "s3")):
-                it = QTableWidgetItem(str(row[key]))
+            for k, txt in enumerate((str(row["days"]), f"{row['hours']:g}")):
+                it = QTableWidgetItem(txt)
                 it.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 t.setItem(i, 5 + len(mondays) + k, it)
-        t.resizeColumnsToContents()
-        t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        for k, m in enumerate(mondays):
+            t.horizontalHeaderItem(5 + k).setToolTip(f"Shift for the Monday-week starting {m:%A %d %B %Y}")
+        n_w = len(mondays)
+        widths = [88, 104, 84, 74, 118] + [58] * n_w + [46, 58]
+        hh = t.horizontalHeader()
+        hh.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        for c_i, w_i in enumerate(widths):
+            t.setColumnWidth(c_i, w_i)
+        hh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)  # the name column takes any spare width
+        t.setColumnHidden(2, self._team() is not None)  # the team column is redundant once one team is selected
         label = self._team() or "all teams"
         self.team_note.setText(f"{len(rows)} employee(s) in {label}. Each week column shows the one shift "
-                               f"(S1/S2/S3) that person works that Monday-week; day counts are for {r.info.label}.")
+                               f"(S1/S2/S3) that person works that Monday-week. Hours are planned clock hours for {r.info.label}, "
+                               "counted on the day each shift starts (a Friday S2 includes its Saturday 00:30).")
 
-    def _steps(self) -> None:
-        s = self.win.session
-        done = [s.imported is not None and s.imported.can_schedule, s.imported is not None,
-                s.roster is not None and not s.is_stale, bool(s.roster is not None and not s.unsaved and s.saved_path)]
-        active = next((i for i, d in enumerate(done) if not d), 3)
-        for i, lab in enumerate(self.step_labels):
-            text = lab.text().split("  ", 1)[-1].replace("✓ ", "")
-            mark = "✓ " if done[i] and i != active else ""
-            lab.setText(f"{mark}{i + 1}  {text}")
-            lab.setStyleSheet("font-weight:700;" if i == active else "")
-        self.cta.setText(("Import Excel", "Select Month & Year", "Generate Roster", "Download Excel")[active]
-                         if active > 0 or not done[0] else "Generate Roster")
-        if active == 1:
-            self.cta.setText("Generate Roster")
-        if s.is_stale:
-            self.cta.setText("Regenerate Roster")
-        elif s.roster is not None:
-            self.cta.setText("Download Excel")
-        elif s.imported is None:
-            self.cta.setText("Import Excel")
-        else:
-            self.cta.setText("Generate Roster")
 
     def _banner(self) -> None:
         s = self.win.session
         res = s.result
         if s.imported and s.imported.errors:
-            self.banner.show_message("error", f"{len(s.imported.errors)} import error(s). Fix the workbook or the column "
-                                              "mapping on the Import page - invalid rows are never scheduled silently.")
+            first = "; ".join(f"{i.sheet} row {i.row or '?'} {i.column}: {i.message}" for i in s.imported.errors[:2])
+            self.banner.show_message("error", f"{len(s.imported.errors)} import error(s), scheduling is blocked until the "
+                                              f"workbook is fixed. First: {first}")
         elif s.is_stale:
             self.banner.show_message("warn", "The month or policy changed after this roster was generated. "
                                              "The roster is STALE: regenerate before exporting.")
@@ -344,9 +315,9 @@ class OverviewPage(QWidget):
         elif p.weekend_policy == WeekendPolicy.STRICT_CALENDAR:
             rows.append(("Weekend policy", "Strict calendar weekend (Sat 00:00 – Mon 00:00 work-free)"))
         else:
-            rows.append(("Weekend policy", "Roster-date weekend (Sat/Sun cells WO)"))
+            rows.append(("Weekend policy", "Roster-date weekend: Sat/Sun are WO; a shift belongs to the day it starts"))
         if p.weekend_policy == WeekendPolicy.ROSTER_DATE:
-            rows.append(("Friday S2 warning", "<b>Friday S2 ends Saturday 00:30</b> - not a fully work-free Saturday"))
+            rows.append(("Friday S2", "Ends <b>Saturday 00:30</b>: that extra half hour is part of the 9.25 h shift and is counted in the hours"))
         elif p.weekend_policy == WeekendPolicy.STRICT_CALENDAR:
             rows.append(("Friday S2 rule", {FridayMode.NONE: "No Friday S2 allowed: S2 weeks are infeasible",
                                             FridayMode.ALTERNATE: f"Alternate S2A ends {p.friday_alt_end:%H:%M} Friday",

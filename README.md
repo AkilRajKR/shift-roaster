@@ -5,7 +5,7 @@ shift roster and exports it back to Excel. **Fully offline**: no AI, no network 
 no login, no hidden caches. The uploaded `.xlsx` is the only input; the exported `.xlsx` is the only output.
 Optimisation uses Google OR-Tools CP-SAT running locally.
 
-Version 2.2.0 - rules version 2.0-rules-1. Read alongside:
+Version 2.3.0 - rules version 2.0-rules-1. Read alongside:
 [docs/ALGORITHM_NOTES.txt](docs/ALGORITHM_NOTES.txt) (deep algorithm notes),
 [docs/WORKFLOW.txt](docs/WORKFLOW.txt) (working flow), [docs/BENCHMARKS.md](docs/BENCHMARKS.md),
 [docs/LICENSING_PACKAGING_UAT.md](docs/LICENSING_PACKAGING_UAT.md).
@@ -125,7 +125,7 @@ Examples: [samples/](samples/) (`ShiftSync_Roster_2026-12.xlsx`, `ShiftSync_Rost
 
 | Check | Result |
 |---|---|
-| `pytest tests` | **150 passed** (unit, property-based/hypothesis, integration incl. offline test, GUI offscreen) |
+| `pytest tests` | **154 passed** (unit, property-based/hypothesis, integration incl. offline test, GUI offscreen) |
 | `ruff check .` | clean |
 | `mypy shiftsync` | clean (UI modules have a relaxed override in `pyproject.toml`) |
 
@@ -165,12 +165,13 @@ Details and a UAT checklist: docs/LICENSING_PACKAGING_UAT.md.
 4. **Trust (45 s).** A separate validator re-derives every rule from the cells; the exported file is re-opened and re-checked;
    infeasible requests get a plain-language reason instead of a silent bad roster.
 5. **Continuity (30 s).** Open the exported file as next month's input: rotation continues, no double counting.
-6. **Proof and honesty (30 s).** 150 automated tests; 1,000 employees in under 9 seconds; limits stated up front
+6. **Proof and honesty (30 s).** 154 automated tests; 1,000 employees in under 9 seconds; limits stated up front
    (organisational rest rules, soft gaps, no Windows build yet).
 7. **Ask (15 s).** Pilot with one team for one month; compare against the manual roster.
 
 ## 12. Change log (regenerated on each major update)
 
+- 2.3.0 - Two-screen UI: only **Overview** and **Monthly Roster** in the navigation (Settings and Coverage reached by button). Overview fills the window with no vertical scrolling; import is one big **Choose workbook** button that opens the file dialog (template download, column mapping and validation-result panel removed from the main UI). Planned **Hours** per person (9.25 h/day plus the 0.5 h Saturday tail of Friday S2) in the dashboard, roster grid, inspector and export. Default weekend policy ROSTER_DATE with a 48 h weekly cap. 4 new tests (154 total).
 - 2.2.0 - Per-person settings behind a button: **Leave & fixed shifts** opens Team, then Employee, then that person's fixed shift, start/end dates and planned leave dates (leave is shown as LV and never scheduled; changing anything marks the roster stale so it must be regenerated). **New roster** starts again from step 1 (asks first if the roster is unsaved; month and policy are kept). Column mapping is hidden by default (columns are auto-detected) and is shown by the **Column mapping...** button, or automatically when an import has errors. The exported Employees sheet now carries a Leave Dates column so leave round-trips. 10 new tests (150 total).
 - 2.1.1 - **Fix: Generate crashed with "'str' object has no attribute 'value'" when the policy was chosen in the Settings page** (Qt returned plain strings for the enum choices; now converted back, with a regression test). Generate without a weekend policy now opens a chooser dialog instead of only an error. Formal light theme: navy sidebar, blue top bar, tinted status banners, navy table headers, soft-blue selection (dark theme unchanged).
 - 2.1.0 - Phone Number column (import, template, exports, inspector); default pooling is now per team; Overview dashboard team filter with per-week shifts; 4 new tests (138 total).
