@@ -1,4 +1,4 @@
 """ShiftSync 2.0 - offline monthly workforce roster scheduler."""
 
-__version__ = "2.1.1"
+__version__ = "2.2.0"
 RULES_VERSION = "2.0-rules-1"

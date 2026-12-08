@@ -11,6 +11,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.properties import PageSetupProperties
 
 from .. import RULES_VERSION, __version__
+from ..domain.employee import format_date_ranges
 from ..domain.policies import FridayMode, WeekendPolicy
 from ..domain.roster import Roster
 from ..domain.shift import (
@@ -408,14 +409,14 @@ def _validation_sheet(wb: Workbook, roster: Roster, rep: ValidationReport, soft_
 def _employees_sheet(wb: Workbook, roster: Roster) -> None:
     s = _Sheet(wb, "Employees")
     s.header(["Employee ID", "Employee Name", "Team", "Location", "Allowed Shifts", "Fixed Shift", "Start Date",
-              "End Date", "Active", "Phone Number"], [14, 24, 20, 16, 16, 12, 12, 12, 9, 18])
+              "End Date", "Active", "Phone Number", "Leave Dates"], [14, 24, 20, 16, 16, 12, 12, 12, 9, 18, 34])
     from ..domain.shift import ALL_SHIFTS
     for e in roster.employees:
         allowed = "" if e.allowed_shifts == ALL_SHIFTS else ",".join(sorted(x.value for x in e.allowed_shifts))
         s.row([e.employee_id, e.name, e.team, e.location, allowed, e.fixed_shift.value if e.fixed_shift else "",
                datetime.combine(e.start_date, datetime.min.time()) if e.start_date else None,
                datetime.combine(e.end_date, datetime.min.time()) if e.end_date else None,
-               "Yes" if e.active else "No", e.phone])
+               "Yes" if e.active else "No", e.phone, format_date_ranges(e.leave_dates)])
 
 
 # ------------------------------------------------------------ 8. Rotation History

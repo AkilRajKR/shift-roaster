@@ -122,6 +122,7 @@ def build_template(sample: bool = True) -> Workbook:
         ("Employees", "Team", "Yes", "Team name; sheets without a Team column use the sheet name after you confirm."),
         ("Employees", "Location", "No", "Site/city. Blank = default location chosen at import. Any number of locations."),
         ("Employees", "Phone Number", "No", "Contact number (any format, e.g. +91 98765 43210). Kept as text, shown in the roster inspector and exported."),
+        ("Employees", "Leave Dates", "No", "Planned leave, e.g. 2026-12-08..2026-12-10; 2026-12-20. Written by the export so leave round-trips; usually entered in the app (Leave & fixed shifts) or on the Availability sheet."),
         ("Employees", "Allowed Shifts", "No", "e.g. S1,S3. Blank = all three shifts."),
         ("Employees", "Fixed Shift", "No", "Employee always works this shift (exempt from rotation)."),
         ("Employees", "Start/End Date", "No", "Employment dates; days outside are shown as NA."),

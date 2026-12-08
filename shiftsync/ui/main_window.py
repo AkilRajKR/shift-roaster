@@ -47,6 +47,7 @@ from .pages.import_page import ImportPage
 from .pages.overview import OverviewPage
 from .pages.roster_page import RosterPage
 from .pages.settings_page import SettingsPage
+from .widgets.adjust_dialog import EmployeeAdjustDialog
 from .widgets.policy_dialog import WeekendPolicyDialog
 from .workers.workers import ExportWorker, GenerateWorker, ImportWorker, Job
 
@@ -152,6 +153,12 @@ class MainWindow(QMainWindow):
         self.sp_year.setKeyboardTracking(False)
         self.lbl_file = QLabel("No workbook")
         self.lbl_file.setObjectName("muted")
+        self.btn_adjust = QPushButton("Leave && fixed shifts")
+        self.btn_adjust.setAccessibleName("Team and employee adjustments: leave, fixed shift, start and end dates")
+        self.btn_adjust.setToolTip("Set planned leave, a fixed shift or start/end dates for a person (team first, then employee)")
+        self.btn_new = QPushButton("New roster")
+        self.btn_new.setAccessibleName("Start a new roster from the first step")
+        self.btn_new.setToolTip("Discard the current data and start again from Import")
         self.btn_generate = QPushButton("Generate Roster")
         self.btn_generate.setObjectName("primary")
         self.btn_theme = QPushButton("Dark")
@@ -162,6 +169,8 @@ class MainWindow(QMainWindow):
             tl.addWidget(w)
         tl.addSpacing(12)
         tl.addWidget(self.lbl_file, 1)
+        tl.addWidget(self.btn_adjust)
+        tl.addWidget(self.btn_new)
         tl.addWidget(self.btn_generate)
         tl.addWidget(self.btn_theme)
         tl.addWidget(self.btn_help)
@@ -199,6 +208,8 @@ class MainWindow(QMainWindow):
         self.cb_month.activated.connect(lambda _i: self._month_year_edited())
         self.sp_year.valueChanged.connect(lambda _v: self._month_year_edited())
         self.btn_generate.clicked.connect(self.generate)
+        self.btn_adjust.clicked.connect(self.open_adjustments)
+        self.btn_new.clicked.connect(self.start_new_roster)
         self.btn_theme.clicked.connect(self.toggle_theme)
         self.btn_help.clicked.connect(self.show_help)
         QShortcut(QKeySequence("F1"), self, activated=self.show_help)
@@ -248,6 +259,8 @@ class MainWindow(QMainWindow):
             (f"{s.path.name if s.path else s.imported.source_name}  |  {len(s.imported.employees)} employees"
              + (f"  |  {len(s.imported.errors)} errors" if s.imported.errors else "")) if s.imported else "No workbook")
         self.btn_generate.setEnabled(bool(s.imported and s.imported.can_schedule) and self._job is None)
+        self.btn_adjust.setEnabled(bool(s.imported and s.imported.employees) and self._job is None)
+        self.btn_new.setEnabled(self._job is None)
         self.btn_generate.setText("Regenerate Roster" if s.is_stale else "Generate Roster")
         title = "ShiftSync 2.0"
         if s.has_unsaved_roster:
@@ -454,6 +467,31 @@ class MainWindow(QMainWindow):
         if res.policy_found and res.meta.get("generatedfor"):
             self.lbl_status.setText(f"Workbook was generated for {res.meta['generatedfor']}; "
                                     f"selected month is {self.session.year}-{self.session.month:02d} - verify before generating.")
+
+    # ===================================================== adjustments / restart
+    def open_adjustments(self) -> None:
+        """Team -> employee -> leave / fixed shift / start-end dates. Opens only on request."""
+        if self.busy or self.session.imported is None or not self.session.imported.employees:
+            self.error("Leave & fixed shifts", "Import a workbook first.")
+            return
+        dlg = EmployeeAdjustDialog(self)
+        dlg.exec()
+        if dlg.changed:
+            self.lbl_status.setText("Employee settings changed" + (" - regenerate the roster to apply them"
+                                                                    if self.session.roster is not None else ""))
+        self.refresh_all()
+
+    def start_new_roster(self) -> None:
+        """Begin another roster from step 1 (import). Asks first when there is an unsaved roster."""
+        if self.busy:
+            return
+        if not self.confirm_discard():
+            return
+        self.session.start_new()
+        self.p_import.refresh()
+        self.lbl_status.setText("Ready - import a workbook to start a new roster")
+        self.refresh_all()
+        self.goto(1)
 
     # ============================================================ generate
     def primary_action(self) -> None:

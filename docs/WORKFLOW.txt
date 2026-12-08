@@ -23,6 +23,14 @@ A. USER-LEVEL FLOW (what the person does)
  5. ROSTER page: frozen name columns, colour+glyph+text-code cells (never colour only),
     search / filter by team, location, shift. Double-click a week cell to override
     (re-validated; errors rejected, warnings need confirmation).
+    LEAVE & FIXED SHIFTS (button in the top bar and on the Import page; opens only on request):
+      step 1 choose a team -> step 2 choose an employee -> step 3 fixed shift, start date, last working day,
+      planned leave ranges (Add leave / Remove selected) -> Save this employee. Changes live in memory;
+      a roster generated earlier becomes STALE and must be regenerated. Leave days become LV in the roster.
+    NEW ROSTER (top bar): confirms if the roster is unsaved, clears import + roster, keeps month and policy,
+      and returns to Import (step 1) so another roster can be produced.
+    COLUMN MAPPING is hidden (columns are auto-detected). The "Column mapping..." button on the Import page
+      shows it; it also opens by itself when the import has errors.
     OVERVIEW dashboard: the Team filter lists every team; picking one shows that team's people
     with the shift (S1/S2/S3) they work in each Monday-week of the month, plus phone numbers.
  6. COVERAGE page: per-day, per-shift headcount vs target/min/max, fairness charts.

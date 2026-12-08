@@ -147,6 +147,14 @@ Output: write-only workbook, every string cell forced to data_type 's' plus quot
 so Excel never interprets a name as a formula; saved to a temp file, re-opened and
 verified, then os.replace()d into place; refuses to overwrite the input file.
 
+8b. PER-PERSON ADJUSTMENTS
+-------------------------
+Employee.fixed_shift, start_date, end_date and leave_dates are hard constraints (round robin is not used when
+any exist: is_simple_case() sends the pool to CP-SAT). Leave days are LV, days outside employment are NA, a fixed
+shift keeps that person on one shift every week and removes them from the rotation. Edits are made through
+Session.update_employee(); Session.is_stale compares the employee list used for the last generation, so any
+change forces a regeneration before export. The export writes Leave Dates (ranges) so leave round-trips.
+
 9. OVERRIDES (services/generate.py apply_override)
 --------------------------------------------------
 A manual change of one employee/week shift is applied to the roster, re-validated, and

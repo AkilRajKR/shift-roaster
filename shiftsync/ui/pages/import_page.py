@@ -62,8 +62,17 @@ class ImportPage(QWidget):
         self.btn_choose.clicked.connect(self.win.choose_file)
         self.btn_template = QPushButton("Download input template...")
         self.btn_template.clicked.connect(self.win.download_template)
+        self.btn_adjust = QPushButton("Leave && fixed shifts...")
+        self.btn_adjust.setToolTip("Team > employee > leave dates, fixed shift, start/end dates")
+        self.btn_adjust.clicked.connect(self.win.open_adjustments)
+        self.btn_mapping = QPushButton("Column mapping...")
+        self.btn_mapping.setCheckable(True)
+        self.btn_mapping.setToolTip("Only needed when the columns of your workbook were not recognised automatically")
+        self.btn_mapping.toggled.connect(self._toggle_mapping)
         row.addWidget(self.btn_choose)
         row.addWidget(self.btn_template)
+        row.addWidget(self.btn_adjust)
+        row.addWidget(self.btn_mapping)
         row.addStretch(1)
         lay.addLayout(row)
 
@@ -117,6 +126,8 @@ class ImportPage(QWidget):
         self.btn_apply.clicked.connect(self.apply_mapping)
         self.btn_apply.setEnabled(False)
         ml.addRow(self.btn_apply)
+        self.mapping_box = mg
+        mg.setVisible(False)  # columns are detected automatically; shown on request or when import fails
         lay.addWidget(mg)
 
         # issues
@@ -136,6 +147,9 @@ class ImportPage(QWidget):
         self._loading = False
         self.refresh()
 
+    def _toggle_mapping(self, on: bool) -> None:
+        self.mapping_box.setVisible(on)
+
     def _mark_dirty(self) -> None:
         if not self._loading:
             self.btn_apply.setEnabled(self.win.session.inspection is not None)
@@ -151,6 +165,8 @@ class ImportPage(QWidget):
         if insp is None or imp is None:
             self.counts.setText("<span style='color:gray'>No workbook loaded. Choose a workbook or download the template to start.</span>")
             self.banner.hide()
+            self.btn_adjust.setEnabled(False)
+            self.btn_mapping.setChecked(False)
             self.preview.clear()
             self.preview.setRowCount(0)
             self._loading = False
@@ -179,6 +195,9 @@ class ImportPage(QWidget):
                 self.issues.setItem(r, c, QTableWidgetItem(v))
         self.issues.resizeColumnsToContents()
         self.issues.horizontalHeader().setStretchLastSection(True)
+        self.btn_adjust.setEnabled(bool(imp.employees))
+        if imp.errors and not self.btn_mapping.isChecked():
+            self.btn_mapping.setChecked(True)  # something was not understood: reveal the mapping to fix it
         if imp.errors:
             self.banner.show_message("error", f"{len(imp.errors)} error(s): scheduling is blocked until they are fixed. "
                                               "Correct the workbook or the mapping, or export the error workbook.")

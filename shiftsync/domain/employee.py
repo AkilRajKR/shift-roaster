@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from .shift import ALL_SHIFTS, Shift
 
@@ -12,6 +13,22 @@ from .shift import ALL_SHIFTS, Shift
 def norm_key(text: str) -> str:
     """Normalized comparison key: collapse whitespace, casefold."""
     return re.sub(r"\s+", " ", str(text)).strip().casefold()
+
+
+def date_ranges(dates: Iterable[date]) -> list[tuple[date, date]]:
+    """Collapse a set of dates into consecutive (first, last) ranges."""
+    out: list[tuple[date, date]] = []
+    for d in sorted(set(dates)):
+        if out and d - out[-1][1] == timedelta(days=1):
+            out[-1] = (out[-1][0], d)
+        else:
+            out.append((d, d))
+    return out
+
+
+def format_date_ranges(dates: Iterable[date]) -> str:
+    """'2026-12-08..2026-12-10; 2026-12-20' - the format the importer reads back."""
+    return "; ".join(a.isoformat() if a == b else f"{a.isoformat()}..{b.isoformat()}" for a, b in date_ranges(dates))
 
 
 @dataclass(frozen=True)
