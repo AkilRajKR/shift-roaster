@@ -344,7 +344,7 @@ class _Inspector(QFrame):
         t = analytics.employee_totals(r, e.employee_id)
         obs = sorted(analytics.observed_week_shifts(r, e.employee_id).items())
         tz = get_tz(r.policy.timezone)
-        lines = [f"<b>{e.name}</b><br>{e.employee_id} &middot; {e.team} / {e.location}",
+        lines = [f"<b>{e.name}</b><br>{e.employee_id} &middot; {e.team} / {e.location}" + (f"<br>Phone: {e.phone}" if e.phone else ""),
                  f"<span style='color:gray'>Source: {e.source or 'n/a'}</span>",
                  f"<br><b>Totals</b>: S1 {t.s1} &middot; S2 {t.s2} &middot; S3 {t.s3} &middot; work {t.workdays} &middot; WO {t.wo} &middot; other {t.other}",
                  "<br><b>Weekly sequence</b>"]
@@ -398,7 +398,7 @@ class _Inspector(QFrame):
         if not reason.toPlainText().strip():
             QMessageBox.warning(self, "Override", "A reason is required.")
             return
-        cand, rep = apply_override(r, self.emp.employee_id, wk.currentData(), sh_cb.currentData(), reason.toPlainText())
+        cand, rep = apply_override(r, self.emp.employee_id, wk.currentData(), Shift(sh_cb.currentData()), reason.toPlainText())
         if cand is None:
             QMessageBox.critical(self, "Override rejected", "The override breaks hard rules and was NOT applied:\n\n"
                                  + "\n".join(f"- {i.message}" for i in rep.errors[:8]))

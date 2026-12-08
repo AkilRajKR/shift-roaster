@@ -399,6 +399,7 @@ def _import_sheet(sheet: str, rows, mapping, hdr: int, team_from_sheet: bool, op
             issues.append(RowIssue(sheet, xl_row, "Team", "ERROR", "Team is required."))
         location = txt("location") or opts.default_location
         emp_id = txt("id")
+        phone = txt("phone")
         allowed = ALL_SHIFTS
         fixed = None
         start = end = None
@@ -441,7 +442,7 @@ def _import_sheet(sheet: str, rows, mapping, hdr: int, team_from_sheet: bool, op
         out.append(Employee(
             employee_id=emp_id, name=name, team=team, location=location, allowed_shifts=allowed,
             fixed_shift=fixed, start_date=start, end_date=end, active=active, leave_dates=leave,
-            source=f"{sheet}!row {xl_row}",
+            source=f"{sheet}!row {xl_row}", phone=phone,
         ))
     return n_rows, out
 

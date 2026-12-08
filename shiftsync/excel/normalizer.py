@@ -40,11 +40,12 @@ FIELD_SYNONYMS: dict[str, tuple[str, ...]] = {
     "end": ("enddate", "lastworkingdate", "leavingdate", "exitdate", "activeto"),
     "active": ("active", "isactive", "status", "activestatus"),
     "leave": ("leavedates", "approvedleave", "approvedleavedates", "leave"),
+    "phone": ("phonenumber", "phone", "phoneno", "mobilenumber", "mobile", "mobileno", "contactnumber", "contactno", "contact", "cell"),
 }
 FIELD_LABELS = {
     "id": "Employee ID", "name": "Employee Name", "team": "Team", "location": "Location",
     "allowed": "Allowed Shifts", "fixed": "Fixed Shift", "start": "Start Date", "end": "End Date",
-    "active": "Active", "leave": "Leave Dates",
+    "active": "Active", "leave": "Leave Dates", "phone": "Phone Number",
 }
 REQUIRED_FIELDS = ("name", "team")
 

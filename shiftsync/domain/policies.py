@@ -54,7 +54,7 @@ class SchedulingPolicy:
     overflow_shift: Shift = Shift.S3
     anchor_strategy: AnchorStrategy = AnchorStrategy.ABSOLUTE
     anchor_date: date = DEFAULT_ANCHOR
-    pool_by: PoolBy = PoolBy.TEAM_LOCATION
+    pool_by: PoolBy = PoolBy.TEAM
     min_rest_hours: float | None = 11.0  # organisational default, NOT a statutory claim
     max_weekly_hours: float | None = None
     timezone: str = "Asia/Kolkata"

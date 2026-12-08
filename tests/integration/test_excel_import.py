@@ -299,3 +299,20 @@ def test_safe_sheet_names_unique():
     a = safe_sheet_name("Team: A/B?", used)
     b = safe_sheet_name("Team: A/B?", used)
     assert a != b and len(b) <= 31 and not any(c in a + b for c in "[]:*?/\\")
+
+
+def test_phone_number_column_is_imported_as_text(tmp_path):
+    p = tmp_path / "ph.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Employees"
+    ws.append(["Team Name", "Employee Name", "Employee ID", "Location", "Phone Number"])
+    ws.append(["Alpha", "Asha", "A1", "Chennai", "+91 98765 43210"])
+    ws.append(["Alpha", "Ben", "A2", "Chennai", 9876543210])
+    ws.append(["Beta", "Cara", "B1", "Pune", "09876 543210"])
+    wb.save(p)
+    res = import_workbook(p)
+    assert not res.errors
+    got = {e.employee_id: e.phone for e in res.employees}
+    assert got == {"A1": "+91 98765 43210", "A2": "9876543210", "B1": "09876 543210"}
+    assert sorted(res.teams) == ["Alpha", "Beta"]

@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 from ...excel.normalizer import FIELD_LABELS
 from ..widgets.cards import Banner, DropZone
 
-FIELDS = ["name", "team", "id", "location", "allowed", "fixed", "start", "end", "active", "leave"]
+FIELDS = ["name", "team", "id", "location", "allowed", "fixed", "start", "end", "active", "leave", "phone"]
 
 
 class ImportPage(QWidget):

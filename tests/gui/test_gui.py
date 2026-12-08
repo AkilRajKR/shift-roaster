@@ -41,7 +41,7 @@ def test_startup_state_and_navigation(win, qtbot):
 
 def test_theme_toggle_applies_to_app_and_widgets(win, qtbot):
     win.apply_theme("light")
-    assert theme.tokens().name == "light" and "#F3F5F9" in win.app.styleSheet()
+    assert theme.tokens().name == "light" and "#E8EEF7" in win.app.styleSheet()
     win.toggle_theme()
     assert theme.tokens().name == "dark" and "#0E1522" in win.app.styleSheet()
     assert win.btn_theme.text() == "Light"
@@ -90,11 +90,13 @@ def test_malformed_file_shows_error_dialog(win, qtbot, tmp_path):
     assert win.session.imported is None
 
 
-def test_policy_gate_then_generate_and_dashboard(win, qtbot, template):
+def test_policy_gate_then_generate_and_dashboard(win, qtbot, template, monkeypatch):
     load(win, qtbot, template)
     win.session.set_policy(SchedulingPolicy())  # nothing chosen
+    from shiftsync.ui.widgets.policy_dialog import WeekendPolicyDialog
+    monkeypatch.setattr(WeekendPolicyDialog, "exec", lambda self: 0)  # user cancels the chooser
     win.generate()
-    assert win.errors and "weekend policy" in win.errors[-1][1]
+    assert win.session.policy.weekend_policy is None
     assert win.session.result is None
     win.session.set_month(2026, 12)
     set_policy(win)
@@ -365,3 +367,66 @@ def test_drop_zone_accepts_only_xlsx(win, qtbot, template):
     win.p_import.drop.file_dropped.connect(got.append)
     win.p_import.drop.file_dropped.emit(str(template))
     assert got == [str(template)]
+
+
+def test_dashboard_team_filter_shows_one_teams_shifts_with_phone(win, qtbot, template):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    win.goto(0)
+    ov = win.p_overview
+    teams = [ov.team_filter.itemText(i) for i in range(ov.team_filter.count())]
+    assert teams[0] == "All teams" and len(teams) == 5
+    total = ov.team_table.rowCount()
+    assert total == 28
+    ov.team_filter.setCurrentIndex(ov.team_filter.findText("Support"))
+    rows = ov.team_table.rowCount()
+    assert 0 < rows < total
+    assert {ov.team_table.item(i, 2).text() for i in range(rows)} == {"Support"}
+    assert all(ov.team_table.item(i, 4).text().startswith("+91") for i in range(rows))
+    weeks = [ov.team_table.item(0, 5 + k).text() for k in range(5)]
+    assert all(w in ("S1", "S2", "S3") for w in weeks)
+
+
+def test_generate_without_policy_offers_chooser_and_then_generates(win, qtbot, template, monkeypatch):
+    """First click on Generate asks for the weekend policy in place, then generates."""
+    from shiftsync.domain.policies import FridayMode, WeekendPolicy
+    from shiftsync.ui.widgets.policy_dialog import WeekendPolicyDialog
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    assert win.session.policy.weekend_policy is None
+
+    def accept(self):
+        self.strict.setChecked(True)
+        return 1
+
+    monkeypatch.setattr(WeekendPolicyDialog, "exec", accept)
+    win.generate()
+    qtbot.waitUntil(lambda: win.session.roster is not None and not win.busy, timeout=60000)
+    p = win.session.policy
+    assert p.weekend_policy == WeekendPolicy.STRICT_CALENDAR and p.friday_mode == FridayMode.ALTERNATE
+    assert win.session.result.ok and not win.errors
+
+
+def test_policy_chosen_in_settings_widgets_generates(win, qtbot, template):
+    """Regression: combo-box data comes back as plain str; the policy must still be real enums (worker crashed)."""
+    from shiftsync.domain.policies import (
+        AnchorStrategy,
+        FridayMode,
+        PoolBy,
+        RotationMode,
+        Strategy,
+        WeekendPolicy,
+    )
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    sp = win.p_settings
+    sp.weekend.setCurrentIndex(sp.weekend.findData(WeekendPolicy.STRICT_CALENDAR))
+    sp.friday.setCurrentIndex(sp.friday.findData(FridayMode.ALTERNATE))
+    p = win.session.policy
+    assert isinstance(p.anchor_strategy, AnchorStrategy) and isinstance(p.pool_by, PoolBy)
+    assert isinstance(p.rotation_mode, RotationMode) and isinstance(p.strategy, Strategy)
+    win.generate()
+    qtbot.waitUntil(lambda: win.session.roster is not None and not win.busy, timeout=60000)
+    assert win.session.result.ok and not win.errors

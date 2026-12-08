@@ -35,8 +35,8 @@ Shift definitions (domain/shift.py, timezone Asia/Kolkata by default):
 ------------------------
 Rotation is S1 -> S2 -> S3 -> S1 ... advancing one step per Monday-week.
 Round robin (scheduling/rotation.py):
-  pools      = employees grouped by (team, location)   [PoolBy.TEAM_LOCATION]
-               or by team only                         [PoolBy.TEAM]
+  pools      = employees grouped by team only (default)  [PoolBy.TEAM]
+               or by (team, location)                  [PoolBy.TEAM_LOCATION]
   members    = sorted by Employee.sort_key (stable, deterministic)
   phase(i)   = i mod 3   (member index inside the pool)
   shift(i,w) = (phase(i) + week_index(w)) mod 3

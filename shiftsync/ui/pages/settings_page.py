@@ -38,6 +38,11 @@ ZONES = ["Asia/Kolkata", "UTC", "Europe/London", "Europe/Berlin", "America/New_Y
          "Asia/Singapore", "Asia/Dubai", "Australia/Sydney"]
 
 
+def _enum(cls, value):
+    """Qt returns str-based enums as plain str from QComboBox.currentData(); restore the real enum member."""
+    return None if value is None else cls(value)
+
+
 class SettingsPage(QWidget):
     def __init__(self, win):
         super().__init__()
@@ -233,20 +238,20 @@ class SettingsPage(QWidget):
     def collect(self) -> SchedulingPolicy:
         from datetime import date, time
         return SchedulingPolicy(
-            weekend_policy=self.weekend.currentData(),
+            weekend_policy=_enum(WeekendPolicy, self.weekend.currentData()),
             acknowledge_roster_date_carryover=self.ack.isChecked(),
-            friday_mode=self.friday.currentData(),
+            friday_mode=_enum(FridayMode, self.friday.currentData()) or FridayMode.NONE,
             friday_alt_end=time(self.alt_end.time().hour(), self.alt_end.time().minute()),
-            rotation_mode=self.rotation.currentData(),
-            overflow_shift=self.overflow.currentData(),
-            anchor_strategy=self.anchor_strategy.currentData(),
+            rotation_mode=_enum(RotationMode, self.rotation.currentData()),
+            overflow_shift=_enum(Shift, self.overflow.currentData()),
+            anchor_strategy=_enum(AnchorStrategy, self.anchor_strategy.currentData()),
             anchor_date=date.fromisoformat(self.anchor_date.currentData()),
-            pool_by=self.pool.currentData(),
+            pool_by=_enum(PoolBy, self.pool.currentData()),
             min_rest_hours=self.rest.value() if self.chk_rest.isChecked() else None,
             max_weekly_hours=self.hours.value() if self.chk_hours.isChecked() else None,
             timezone=self.tz.currentText().strip() or "Asia/Kolkata",
             repeat_exceptions=frozenset(x.strip() for x in self.repeat.toPlainText().replace("\n", ",").split(",") if x.strip()),
-            strategy=self.strategy.currentData(),
+            strategy=_enum(Strategy, self.strategy.currentData()),
             solver_time_limit_s=float(self.limit.value()),
             deterministic=self.determ.isChecked(),
         )

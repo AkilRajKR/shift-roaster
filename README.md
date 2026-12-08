@@ -5,7 +5,7 @@ shift roster and exports it back to Excel. **Fully offline**: no AI, no network 
 no login, no hidden caches. The uploaded `.xlsx` is the only input; the exported `.xlsx` is the only output.
 Optimisation uses Google OR-Tools CP-SAT running locally.
 
-Version 2.0.0 - rules version 2.0-rules-1. Read alongside:
+Version 2.1.1 - rules version 2.0-rules-1. Read alongside:
 [docs/ALGORITHM_NOTES.txt](docs/ALGORITHM_NOTES.txt) (deep algorithm notes),
 [docs/WORKFLOW.txt](docs/WORKFLOW.txt) (working flow), [docs/BENCHMARKS.md](docs/BENCHMARKS.md),
 [docs/LICENSING_PACKAGING_UAT.md](docs/LICENSING_PACKAGING_UAT.md).
@@ -38,6 +38,8 @@ mypy shiftsync                             # types
 QT_QPA_PLATFORM=offscreen pytest tests -q  # all tests (offscreen = no display needed)
 python benchmarks/run_benchmarks.py        # 100 / 1000 / 5000 / 10000 employees -> docs/BENCHMARKS.md (about 2.5 minutes)
 ```
+
+**Shifts are generated per team** (default pooling is the whole team across its locations; `Team + location pools` is a setting). On the **Overview** dashboard the **Team** filter shows one team's shift for every week of the month, with phone numbers; the head-count chart follows the filter.
 
 Typical session: **Import** page -> download template or open your workbook -> **Settings** (month, weekend
 policy - you must choose) -> **Generate** -> review **Roster** / **Coverage** -> **Export**.
@@ -94,12 +96,12 @@ blocked until you pick:
 
 | Sheet | Columns / purpose |
 |---|---|
-| Employees (required) | Employee ID, Employee Name*, Team*, Location, Allowed Shifts, Fixed Shift, Start Date, End Date, Active |
+| Employees (required) | Employee ID, Employee Name*, Team*, Location, **Phone Number**, Allowed Shifts, Fixed Shift, Start Date, End Date, Active (column order is free; headers are matched by name, e.g. "Team Name", "Mobile", "Contact Number") |
 | Coverage | Team, Location, Week/Date, Target/Min/Max for S1-S3 (soft target, hard min/max; date > week > default, location > team) |
 | Policy | default settings |
 | Rotation History | last shift, week Monday, cumulative weeks per shift |
 | Availability | leave dates |
-`*` required. Formulas, macros, external links and over-size files are rejected. Use "Download template" for the exact layout.
+`*` required. Phone numbers are kept as text (`+91 ...` and leading zeros survive) and appear in the roster inspector, the dashboard team view and the exported Employees / Employee Rotation sheets. Example in your layout: `samples/ShiftSync_Input_Team_Phone_Example.xlsx`. Formulas, macros, external links and over-size files are rejected. Use "Download template" for the exact layout.
 
 ## 6. Output workbook (10 sheets)
 
@@ -121,7 +123,7 @@ Examples: [samples/](samples/) (`ShiftSync_Roster_2026-12.xlsx`, `ShiftSync_Rost
 
 | Check | Result |
 |---|---|
-| `pytest tests` | **134 passed** (unit, property-based/hypothesis, integration incl. offline test, GUI offscreen) |
+| `pytest tests` | **140 passed** (unit, property-based/hypothesis, integration incl. offline test, GUI offscreen) |
 | `ruff check .` | clean |
 | `mypy shiftsync` | clean (UI modules have a relaxed override in `pyproject.toml`) |
 
@@ -161,11 +163,13 @@ Details and a UAT checklist: docs/LICENSING_PACKAGING_UAT.md.
 4. **Trust (45 s).** A separate validator re-derives every rule from the cells; the exported file is re-opened and re-checked;
    infeasible requests get a plain-language reason instead of a silent bad roster.
 5. **Continuity (30 s).** Open the exported file as next month's input: rotation continues, no double counting.
-6. **Proof and honesty (30 s).** 134 automated tests; 1,000 employees in under 9 seconds; limits stated up front
+6. **Proof and honesty (30 s).** 140 automated tests; 1,000 employees in under 9 seconds; limits stated up front
    (organisational rest rules, soft gaps, no Windows build yet).
 7. **Ask (15 s).** Pilot with one team for one month; compare against the manual roster.
 
 ## 12. Change log (regenerated on each major update)
 
+- 2.1.1 - **Fix: Generate crashed with "'str' object has no attribute 'value'" when the policy was chosen in the Settings page** (Qt returned plain strings for the enum choices; now converted back, with a regression test). Generate without a weekend policy now opens a chooser dialog instead of only an error. Formal light theme: navy sidebar, blue top bar, tinted status banners, navy table headers, soft-blue selection (dark theme unchanged).
+- 2.1.0 - Phone Number column (import, template, exports, inspector); default pooling is now per team; Overview dashboard team filter with per-week shifts; 4 new tests (138 total).
 - 2.0.0 - first complete release: round robin + CP-SAT, independent validator, weekend policy selection, history carry-forward,
   10-sheet export, light/dark UI, tests, benchmarks, docs.

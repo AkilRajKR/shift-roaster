@@ -10,6 +10,7 @@ from shiftsync.domain.policies import (
     CoverageRule,
     CoverageTable,
     FridayMode,
+    PoolBy,
     RotationHistory,
     RotationMode,
     SchedulingPolicy,
@@ -224,7 +225,7 @@ def test_small_teams_report_uncovered_shifts_not_errors():
 
 def test_no_borrowing_between_teams_and_locations():
     emps = make_emps(3, "A1", "X", prefix="a") + make_emps(3, "A1", "Y", prefix="b") + make_emps(3, "B1", "X", prefix="c")
-    r = gen(emps)
+    r = gen(emps, policy=roster_date_policy(pool_by=PoolBy.TEAM_LOCATION))
     rows = analytics.coverage_rows(r.roster)
     assert len({(x.team, x.location) for x in rows}) == 3
     for row in rows:
@@ -415,3 +416,23 @@ def test_history_lock_continues_shift_in_first_partial_week_with_solver():
     assert r.ok
     for e in emps:
         assert weekly(r, e.employee_id)[date(2026, 11, 30)] == Shift.S3  # same Monday -> same shift
+
+
+def test_default_pools_by_team_across_locations():
+    emps = make_emps(3, "A1", "X", prefix="a") + make_emps(3, "A1", "Y", prefix="b") + make_emps(3, "B1", "X", prefix="c")
+    r = gen(emps)
+    assert {(x.team) for x in analytics.coverage_rows(r.roster)} == {"A1", "B1"}
+    # 6 people in team A1 spread evenly over the three shifts every week
+    for _, counts in analytics.weekly_distribution(r.roster, "A1"):
+        assert counts == (2, 2, 2)
+
+
+def test_team_shift_table_filters_one_team_and_carries_phone():
+    emps = make_emps(3, "A1", "X", prefix="a", phone="+91 90000 00001") + make_emps(2, "B1", "X", prefix="c")
+    r = gen(emps)
+    mondays, rows = analytics.team_shift_table(r.roster, "A1")
+    assert len(rows) == 3 and {x["team"] for x in rows} == {"A1"}
+    assert all(x["phone"] == "+91 90000 00001" for x in rows)
+    assert all(len(x["weeks"]) == len(mondays) and all(w is not None for w in x["weeks"]) for x in rows)
+    assert len(analytics.team_shift_table(r.roster, None)[1]) == 5
+    assert analytics.team_names(r.roster) == ["A1", "B1"]

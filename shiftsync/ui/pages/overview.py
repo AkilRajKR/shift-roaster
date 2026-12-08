@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
+    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QPushButton,
     QScrollArea,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -15,6 +20,7 @@ from PySide6.QtWidgets import (
 from ...domain.policies import FridayMode, RotationMode, WeekendPolicy
 from ...scheduling.calendar_utils import month_info
 from ...services import analytics
+from .. import theme
 from ..widgets.cards import Banner, KpiCard, MiniCalendar
 from ..widgets.charts import HBarChart, HistogramChart, StackedBarChart
 
@@ -82,6 +88,34 @@ class OverviewPage(QWidget):
             self.cards[k] = c
             grid.addWidget(c, i // 5, i % 5)
         lay.addLayout(grid)
+
+        # team shift view: separate filter showing each team's shifts for the month
+        tv = QFrame()
+        tv.setObjectName("card")
+        tl = QVBoxLayout(tv)
+        th = QHBoxLayout()
+        t_title = QLabel("Team shifts for the month")
+        t_title.setObjectName("h2")
+        th.addWidget(t_title)
+        th.addStretch(1)
+        th.addWidget(QLabel("Team"))
+        self.team_filter = QComboBox()
+        self.team_filter.setAccessibleName("Team filter")
+        self.team_filter.setMinimumWidth(220)
+        self.team_filter.currentIndexChanged.connect(self._refresh_team_view)
+        th.addWidget(self.team_filter)
+        tl.addLayout(th)
+        self.team_note = QLabel()
+        self.team_note.setObjectName("muted")
+        self.team_note.setWordWrap(True)
+        tl.addWidget(self.team_note)
+        self.team_table = QTableWidget()
+        self.team_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.team_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.team_table.setMinimumHeight(380)
+        self.team_table.verticalHeader().setVisible(False)
+        tl.addWidget(self.team_table)
+        lay.addWidget(tv)
 
         mid = QHBoxLayout()
         mid.setSpacing(14)
@@ -164,7 +198,8 @@ class OverviewPage(QWidget):
                                     f"{k['shortage_units']} head-count unit(s) short" if cov is not None else "no targets")
             c["rotation"].set_value(k["non_cyclic_transitions"], "weekly moves that are not S1>S2>S3>S1")
             rows = analytics.coverage_rows(r)
-            self.c_week.set_data([(f"{m:%d %b}", v) for m, v in analytics.weekly_distribution(r)])
+            self._fill_team_filter(r)
+            self.c_week.set_data([(f"{m:%d %b}", v) for m, v in analytics.weekly_distribution(r, self._team())])
             self.c_team.set_rows(analytics.team_distribution(r))
             gaps = analytics.staffing_gap_summary(rows)
             self.c_gap.set_rows([(g, (v,)) for g, v in gaps if v > 0],
@@ -174,12 +209,74 @@ class OverviewPage(QWidget):
             for k in ("planned", "coverage", "rotation"):
                 c[k].set_value(None)
             self.c_week.set_data([])
+            self._fill_team_filter(None)
             self.c_team.set_rows([])
             self.c_gap.set_rows([], "N/A - no roster generated yet")
             self.c_bal.set_balance({})
         self._banner()
         self._steps()
         self.policy_text.setText(self._policy_html())
+
+    # ---------------------------------------------------------- team filter / team shift table
+    def _team(self) -> str | None:
+        return self.team_filter.currentData()
+
+    def _fill_team_filter(self, r) -> None:
+        names = analytics.team_names(r) if r is not None else []
+        current = self._team()
+        self.team_filter.blockSignals(True)
+        self.team_filter.clear()
+        self.team_filter.addItem("All teams", None)
+        for n in names:
+            self.team_filter.addItem(n, n)
+        idx = self.team_filter.findData(current)
+        self.team_filter.setCurrentIndex(idx if idx >= 0 else 0)
+        self.team_filter.blockSignals(False)
+        self._fill_team_table(r)
+
+    def _refresh_team_view(self) -> None:
+        r = self.win.session.roster
+        self._fill_team_table(r)
+        if r is not None:
+            self.c_week.set_data([(f"{m:%d %b}", v) for m, v in analytics.weekly_distribution(r, self._team())])
+
+    def _fill_team_table(self, r) -> None:
+        t = self.team_table
+        t.clear()
+        if r is None:
+            t.setRowCount(0)
+            t.setColumnCount(0)
+            self.team_note.setText("Generate a roster to see each team's shifts for the month.")
+            return
+        mondays, rows = analytics.team_shift_table(r, self._team())
+        heads = ["Employee ID", "Employee Name", "Team", "Location", "Phone"] + \
+                [f"Week of {m:%d %b}" for m in mondays] + ["S1 days", "S2 days", "S3 days"]
+        t.setColumnCount(len(heads))
+        t.setHorizontalHeaderLabels(heads)
+        t.setRowCount(len(rows))
+        tok = theme.tokens()
+        for i, row in enumerate(rows):
+            vals = [row["id"], row["name"], row["team"], row["location"], row["phone"]]
+            for j, v in enumerate(vals):
+                t.setItem(i, j, QTableWidgetItem(v))
+            for k, sh in enumerate(row["weeks"]):
+                code = sh.value if sh is not None else "-"
+                it = QTableWidgetItem(code)
+                it.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                if sh is not None:
+                    bg, fg = tok.cells[code]
+                    it.setBackground(QBrush(QColor(bg)))
+                    it.setForeground(QBrush(QColor(fg)))
+                t.setItem(i, 5 + k, it)
+            for k, key in enumerate(("s1", "s2", "s3")):
+                it = QTableWidgetItem(str(row[key]))
+                it.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                t.setItem(i, 5 + len(mondays) + k, it)
+        t.resizeColumnsToContents()
+        t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        label = self._team() or "all teams"
+        self.team_note.setText(f"{len(rows)} employee(s) in {label}. Each week column shows the one shift "
+                               f"(S1/S2/S3) that person works that Monday-week; day counts are for {r.info.label}.")
 
     def _steps(self) -> None:
         s = self.win.session

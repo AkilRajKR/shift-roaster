@@ -211,8 +211,8 @@ def _rotation_sheet(wb: Workbook, roster: Roster, report: ValidationReport) -> N
     s = _Sheet(wb, "Employee Rotation", "C2")
     s.header(["Employee ID", "Employee Name", "Team", "Location", "Week Start (Mon)", "Dates in month",
               "Weekly Shift", "Workdays", "Partial week", "Previous week shift", "Rotation", "Exception / reason",
-              "Cumulative S1 weeks", "Cumulative S2 weeks", "Cumulative S3 weeks", "History"],
-             [13, 22, 18, 14, 14, 16, 11, 9, 10, 12, 18, 40, 12, 12, 12, 22])
+              "Cumulative S1 weeks", "Cumulative S2 weeks", "Cumulative S3 weeks", "History", "Phone Number"],
+             [13, 22, 18, 14, 14, 16, 11, 9, 10, 12, 18, 40, 12, 12, 12, 22, 18])
     blocks = {w.monday: w for w in roster.info.weeks}
     first = roster.info.first
     exc_reason = {(eid, m): why for eid, m, why in report.rotation_exceptions}
@@ -241,7 +241,7 @@ def _rotation_sheet(wb: Workbook, roster: Roster, report: ValidationReport) -> N
             why = exc_reason.get((e.employee_id, monday), "")
             s.row([e.employee_id, e.name, e.team, e.location, datetime(monday.year, monday.month, monday.day),
                    f"{blk.dates[0]:%d %b}-{blk.dates[-1]:%d %b}", sh.value, wd, "Yes" if blk.is_partial else "No",
-                   prev_shift.value if prev_shift else "", rot, why, *cum, known])
+                   prev_shift.value if prev_shift else "", rot, why, *cum, known, e.phone])
             prev_shift = sh
     _setup_print(s.ws)
 
@@ -408,14 +408,14 @@ def _validation_sheet(wb: Workbook, roster: Roster, rep: ValidationReport, soft_
 def _employees_sheet(wb: Workbook, roster: Roster) -> None:
     s = _Sheet(wb, "Employees")
     s.header(["Employee ID", "Employee Name", "Team", "Location", "Allowed Shifts", "Fixed Shift", "Start Date",
-              "End Date", "Active"], [14, 24, 20, 16, 16, 12, 12, 12, 9])
+              "End Date", "Active", "Phone Number"], [14, 24, 20, 16, 16, 12, 12, 12, 9, 18])
     from ..domain.shift import ALL_SHIFTS
     for e in roster.employees:
         allowed = "" if e.allowed_shifts == ALL_SHIFTS else ",".join(sorted(x.value for x in e.allowed_shifts))
         s.row([e.employee_id, e.name, e.team, e.location, allowed, e.fixed_shift.value if e.fixed_shift else "",
                datetime.combine(e.start_date, datetime.min.time()) if e.start_date else None,
                datetime.combine(e.end_date, datetime.min.time()) if e.end_date else None,
-               "Yes" if e.active else "No"])
+               "Yes" if e.active else "No", e.phone])
 
 
 # ------------------------------------------------------------ 8. Rotation History

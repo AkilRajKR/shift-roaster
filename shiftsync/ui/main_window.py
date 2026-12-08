@@ -47,6 +47,7 @@ from .pages.import_page import ImportPage
 from .pages.overview import OverviewPage
 from .pages.roster_page import RosterPage
 from .pages.settings_page import SettingsPage
+from .widgets.policy_dialog import WeekendPolicyDialog
 from .workers.workers import ExportWorker, GenerateWorker, ImportWorker, Job
 
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -471,6 +472,9 @@ class MainWindow(QMainWindow):
         if s.imported is None or not s.imported.can_schedule:
             self.error("Generate", "Import a workbook without errors first.")
             return
+        if s.policy.weekend_policy is None:
+            if not self._choose_weekend_policy():
+                return
         problems = s.policy.problems()
         if problems:
             self.goto(4)
@@ -481,6 +485,19 @@ class MainWindow(QMainWindow):
         s.clear_result()
         w = GenerateWorker(s.build_request())
         self._start_job(w, self._generation_done, "Generating roster...")
+
+    def _choose_weekend_policy(self) -> bool:
+        """Ask for the (mandatory) weekend policy in place; returns True when a choice was applied."""
+        dlg = WeekendPolicyDialog(self)
+        if not dlg.exec():
+            return False
+        wp, fm, ack = dlg.choice()
+        sp = self.p_settings
+        sp.weekend.setCurrentIndex(sp.weekend.findData(wp))
+        sp.friday.setCurrentIndex(sp.friday.findData(fm))
+        sp.ack.setChecked(ack)
+        self.session.set_policy(sp.collect())
+        return True
 
     def _generation_done(self, res) -> None:
         self.session.attach_result(res)
