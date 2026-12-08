@@ -230,3 +230,19 @@ def test_solver_roster_exports_too(tmp_path):
     cov_rows = list(wb["Coverage"].iter_rows(min_row=2, values_only=True))
     assert cov_rows and cov_rows[0][0] == "Alpha" and cov_rows[0][4:7] == (2, 2, 2)
     assert os.path.getsize(tmp_path / default_filename(r.roster)) > 5000
+
+
+def test_roster_sheet_has_hours_column_including_saturday_half_hour(tmp_path):
+    from openpyxl import load_workbook as _lw
+
+    from shiftsync.services import analytics as _an
+    emps = make_emps(6)
+    res = generate_roster(GenerateRequest(emps, 2026, 12, roster_date_policy(max_weekly_hours=48.0),
+                                          CoverageTable(), RotationHistory()))
+    out = export_roster(res.roster, res.report, tmp_path / "h.xlsx", soft_gap_ack=True)
+    ws = _lw(out)["Roster"]
+    hdr = [c.value for c in ws[1]]
+    assert hdr[-1] == "Hours"
+    first = [c.value for c in ws[2]]
+    t = _an.employee_totals(res.roster, first[0])
+    assert abs(first[-1] - t.hours) < 1e-9 and t.hours == t.workdays * 9.25

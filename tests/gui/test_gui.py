@@ -29,14 +29,22 @@ def generate(win, qtbot):
 
 
 def test_startup_state_and_navigation(win, qtbot):
-    assert win.stack.count() == 5
-    assert [b.text() for b, _ in win.nav_buttons] == ["Overview", "Import Excel", "Monthly Roster", "Coverage && Rotation", "Settings"]
+    assert win.stack.count() == 4
+    # only two sidebar entries; coverage details and settings open from buttons
+    assert [b.text() for b, _ in win.nav_buttons] == ["Overview", "Monthly Roster"]
+    assert not hasattr(win, "p_import")
     assert not win.btn_generate.isEnabled()
-    for i in range(5):
+    for i in range(4):
         win.goto(i)
         assert win.stack.currentIndex() == i
-    assert win.p_overview.cards["employees"].value.text() == "N/A"  # no fake KPIs before import
-    assert win.p_overview.cards["calendar_days"].value.text() != "N/A"
+    win.goto(0)
+    ov = win.p_overview
+    assert ov.stack.currentIndex() == 0  # empty state: one big "Choose workbook" button
+    assert ov.btn_choose.text() == "Choose workbook" and ov.btn_choose.minimumHeight() >= 100
+    assert ov.cards["employees"].value.text() == "N/A"  # no fake KPIs before import
+    assert win.btn_choose.text() == "Choose workbook"
+    for gone in ("btn_template", "btn_mapping"):
+        assert not hasattr(win, gone) and not hasattr(ov, gone)
 
 
 def test_theme_toggle_applies_to_app_and_widgets(win, qtbot):
@@ -50,20 +58,29 @@ def test_theme_toggle_applies_to_app_and_widgets(win, qtbot):
     assert theme.tokens().name == "light"
 
 
-def test_import_preview_mapping_and_counts(win, qtbot, template):
+def test_import_opens_overview_with_automatic_columns(win, qtbot, template):
     load(win, qtbot, template)
     imp = win.session.imported
     assert imp.can_schedule and len(imp.employees) == 28
-    assert win.stack.currentIndex() == 1
-    assert "28" in win.p_import.counts.text()
-    assert win.p_import.sheets.count() == 7
+    assert win.stack.currentIndex() == 0 and win.p_overview.stack.currentIndex() == 1  # dashboard, not an import page
     assert win.btn_generate.isEnabled()
-    assert win.p_import.map_combos["name"].currentData() == 1
-    win.goto(0)
     assert win.p_overview.cards["employees"].value.text() == "28"
+    assert {e.team for e in imp.employees} == {"Automation", "Development", "Support", "Quality Assurance"}
 
 
-def test_import_errors_block_generation_and_show_rows(win, qtbot, tmp_path):
+def test_choose_workbook_buttons_open_the_file_picker(win, qtbot, template, monkeypatch):
+    asked = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName",
+                        staticmethod(lambda *a, **k: (asked.append(a[1]) or str(template), "")))
+    win.p_overview.btn_choose.click()  # the big button of the empty state
+    qtbot.waitUntil(lambda: win.session.imported is not None and not win.busy, timeout=30000)
+    assert asked and len(win.session.imported.employees) == 28
+    win.btn_choose.click()  # the top-bar button can pick another file later
+    qtbot.waitUntil(lambda: not win.busy, timeout=30000)
+    assert len(asked) == 2
+
+
+def test_import_errors_block_generation_and_are_reported(win, qtbot, tmp_path):
     wb = Workbook()
     ws = wb.active
     ws.title = "Employees"
@@ -75,8 +92,9 @@ def test_import_errors_block_generation_and_show_rows(win, qtbot, tmp_path):
     load(win, qtbot, p)
     assert not win.session.imported.can_schedule
     assert not win.btn_generate.isEnabled()
-    assert win.p_import.issues.rowCount() >= 1
-    assert "Duplicate" in win.p_import.issues.item(0, 4).text()
+    assert win.errors and "Duplicate" in win.errors[-1][1]  # reported once, no separate validation area
+    assert "Duplicate" in win.p_overview.banner.msg.text()
+    win.errors.clear()
     win.generate()
     assert win.errors and "Import a workbook without errors" in win.errors[-1][1]
 
@@ -103,7 +121,7 @@ def test_policy_gate_then_generate_and_dashboard(win, qtbot, template, monkeypat
     generate(win, qtbot)
     r = win.session.roster
     assert r is not None and win.session.result.ok
-    assert win.stack.currentIndex() == 2
+    assert win.stack.currentIndex() == 1  # roster page after generating
     k = win.p_overview.cards
     win.goto(0)
     assert k["employees"].value.text() == "28" and k["calendar_days"].value.text() == "31"
@@ -122,7 +140,7 @@ def test_month_change_marks_stale_and_disables_export(win, qtbot, template):
     assert (win.session.year, win.session.month) == (2027, 1)
     assert win.session.is_stale and not win.session.can_export
     assert win.btn_generate.text() == "Regenerate Roster"
-    win.goto(2)
+    win.goto(1)
     assert not win.p_roster.btn_export.isEnabled()
     assert "STALE" in win.p_roster.banner.msg.text()
     win.change_month(-1)
@@ -150,7 +168,7 @@ def test_roster_grid_filters_sort_week_view_and_frozen_columns(win, qtbot, templ
     generate(win, qtbot)
     pg = win.p_roster
     model, proxy, view = pg.model, pg.proxy, pg.view
-    assert model.rowCount() == 28 and model.columnCount() == N_FIXED + 31 + 6
+    assert model.rowCount() == 28 and model.columnCount() == N_FIXED + 31 + 7  # S1,S2,S3,Work,WO,Other,Hours
     # header: calendar order 01..31 with weekday names
     assert model.headerData(N_FIXED, Qt.Orientation.Horizontal) == "01\nTue"
     assert model.headerData(N_FIXED + 30, Qt.Orientation.Horizontal) == "31\nThu"
@@ -301,7 +319,7 @@ def test_infeasible_generation_shows_diagnostics_not_roster(win, qtbot, template
     res = win.session.result
     assert res.roster is None and res.status in ("INFEASIBLE", "POLICY_ERROR")
     assert win.session.roster is None and not win.session.can_export
-    win.goto(2)
+    win.goto(1)
     assert "No valid roster" in win.p_roster.banner.msg.text()
     assert win.p_roster.btn_diag.isEnabled()
 
@@ -338,7 +356,7 @@ def test_large_grid_performance(win, qtbot):
     win.session.set_policy(roster_date_policy())
     win.session.attach_result(res)
     t0 = time.perf_counter()
-    win.goto(2)
+    win.goto(1)
     win.p_roster.view.scrollToBottom()
     win.p_roster._update_summary()
     win.p_roster.f_team.setCurrentIndex(3)
@@ -350,23 +368,20 @@ def test_large_grid_performance(win, qtbot):
 def test_accessibility_names_and_keyboard_shortcuts(win, qtbot):
     assert win.btn_prev.accessibleName() == "Previous month"
     assert win.p_roster.view.accessibleName() == "Roster grid"
-    assert win.nav_buttons[2][0].shortcut().toString() == "Ctrl+3"
+    assert win.nav_buttons[1][0].shortcut().toString() == "Ctrl+2"
     for b, _ in win.nav_buttons:
         assert b.focusPolicy() != Qt.FocusPolicy.NoFocus
 
 
-def test_template_download_action(win, qtbot, tmp_path, monkeypatch):
-    out = tmp_path / "tpl.xlsx"
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(out), "")))
-    win.download_template()
-    assert out.exists() and load_workbook(out).sheetnames[:2] == ["Instructions", "Employees"]
-
-
-def test_drop_zone_accepts_only_xlsx(win, qtbot, template):
-    got = []
-    win.p_import.drop.file_dropped.connect(got.append)
-    win.p_import.drop.file_dropped.emit(str(template))
-    assert got == [str(template)]
+def test_dropping_an_xlsx_on_the_window_imports_it(win, qtbot, template):
+    from PySide6.QtCore import QMimeData, QPoint, QUrl
+    from PySide6.QtCore import Qt as _Qt
+    from PySide6.QtGui import QDropEvent
+    md = QMimeData()
+    md.setUrls([QUrl.fromLocalFile(str(template))])
+    win.dropEvent(QDropEvent(QPoint(5, 5), _Qt.DropAction.CopyAction, md, _Qt.MouseButton.LeftButton, _Qt.KeyboardModifier.NoModifier))
+    qtbot.waitUntil(lambda: win.session.imported is not None and not win.busy, timeout=30000)
+    assert len(win.session.imported.employees) == 28
 
 
 def test_dashboard_team_filter_shows_one_teams_shifts_with_phone(win, qtbot, template):
@@ -395,6 +410,7 @@ def test_generate_without_policy_offers_chooser_and_then_generates(win, qtbot, t
     from shiftsync.ui.widgets.policy_dialog import WeekendPolicyDialog
     load(win, qtbot, template)
     win.session.set_month(2026, 12)
+    win.session.set_policy(SchedulingPolicy())  # nothing chosen
     assert win.session.policy.weekend_policy is None
 
     def accept(self):
@@ -430,16 +446,6 @@ def test_policy_chosen_in_settings_widgets_generates(win, qtbot, template):
     win.generate()
     qtbot.waitUntil(lambda: win.session.roster is not None and not win.busy, timeout=60000)
     assert win.session.result.ok and not win.errors
-
-
-def test_column_mapping_hidden_until_requested_and_shown_on_errors(win, qtbot, template, tmp_path):
-    load(win, qtbot, template)
-    ip = win.p_import
-    assert not ip.mapping_box.isVisibleTo(ip) and not ip.btn_mapping.isChecked()
-    ip.btn_mapping.setChecked(True)
-    assert ip.mapping_box.isVisibleTo(ip)
-    ip.btn_mapping.setChecked(False)
-    assert not ip.mapping_box.isVisibleTo(ip)
 
 
 def test_adjustment_flow_team_then_employee_then_leave_and_fixed_shift(win, qtbot, template, monkeypatch):
@@ -536,7 +542,7 @@ def test_new_roster_button_starts_again_from_import(win, qtbot, template):
     win.btn_new.click()
     s = win.session
     assert s.imported is None and s.roster is None and s.path is None
-    assert win.stack.currentIndex() == 1
+    assert win.stack.currentIndex() == 0 and win.p_overview.stack.currentIndex() == 0  # back to the big button
     assert not win.btn_generate.isEnabled() and not win.btn_adjust.isEnabled()
     assert s.policy.weekend_policy is not None  # policy kept for the next run
     load(win, qtbot, template)  # and a second roster can be produced straight away
@@ -554,3 +560,23 @@ def test_new_roster_with_unsaved_roster_asks_before_discarding(win, qtbot, templ
     monkeypatch.setattr(win, "confirm_discard", lambda: False)  # user cancels
     win.btn_new.click()
     assert win.session.imported is not None and win.session.roster is not None
+
+
+def test_overview_is_one_screen_with_hours_and_no_page_scroll(win, qtbot, template):
+    from PySide6.QtWidgets import QScrollArea
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    generate(win, qtbot)  # default policy: roster-date weekend, no prompt
+    assert win.session.result.ok and win.session.policy.weekend_policy == WeekendPolicy.ROSTER_DATE
+    win.goto(0)
+    ov = win.p_overview
+    assert not ov.findChildren(QScrollArea)  # the page itself never scrolls vertically
+    assert ov.cards["hours"].value.text() != "N/A"
+    last = ov.team_table.columnCount() - 1
+    # nobody is planned beyond 23 weekdays x 9.25 h = 212.75 h (leave / part-month rows are lower)
+    hrs = [float(ov.team_table.item(i, last).text()) for i in range(ov.team_table.rowCount())]
+    assert hrs and max(hrs) == 212.75 and all(h % 9.25 == 0 for h in hrs)
+    assert ov.team_table.horizontalHeaderItem(last).text() == "Hours"
+    # roster inspector and grid carry the same hours
+    model = win.p_roster.model
+    assert model.headerData(model.columnCount() - 1, Qt.Orientation.Horizontal) == "Hours"

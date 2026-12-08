@@ -13,7 +13,7 @@ from ...services import analytics
 from .. import theme
 
 FIXED = ("Employee ID", "Employee Name", "Team", "Location")
-TOTALS = ("S1", "S2", "S3", "Work", "WO", "Other")
+TOTALS = ("S1", "S2", "S3", "Work", "WO", "Other", "Hours")
 N_FIXED = len(FIXED)
 CODE_ROLE = Qt.ItemDataRole.UserRole + 1
 SORT_ROLE = Qt.ItemDataRole.UserRole + 2
@@ -104,7 +104,13 @@ class RosterTableModel(QAbstractTableModel):
                 return self.cell_tooltip(e, d, code)
             return None
         t = self._totals[r]
-        val = (t.s1, t.s2, t.s3, t.workdays, t.wo, t.other)[c - N_FIXED - self._roster.info.days]
+        k = c - N_FIXED - self._roster.info.days
+        val = (t.s1, t.s2, t.s3, t.workdays, t.wo, t.other, t.hours)[k]
+        if role == Qt.ItemDataRole.DisplayRole and k == 6:
+            return f"{val:g}"
+        if role == Qt.ItemDataRole.ToolTipRole and k == 6:
+            tail = f" including {t.sat_tail:g}h on Saturdays (Friday S2 ends 00:30)" if t.sat_tail else ""
+            return f"{t.hours:g} planned hours this month{tail}. Each shift counts on the day it starts."
         if role in (Qt.ItemDataRole.DisplayRole, SORT_ROLE):
             return val
         if role == Qt.ItemDataRole.TextAlignmentRole:
@@ -124,8 +130,12 @@ class RosterTableModel(QAbstractTableModel):
             if code == "S2A":
                 extra = "\nApproved Friday alternate evening timing."
             if d.weekday() == 4 and en.date().weekday() == 5:
-                extra = "\nFriday carry-over: ends Saturday 00:30."
+                extra = "\nFriday carry-over: runs 00:00-00:30 on Saturday (the extra half hour is counted in this shift)."
             return f"{head}{code} {label}: {s:%H:%M} - {en:%H:%M}{nxt}\nTimezone: {pol.timezone}{extra}"
+        if code == "WO" and d.weekday() == 5:
+            prev = d - timedelta(days=1)
+            if prev in self._roster.dates and self._roster.code(e.employee_id, prev) == "S2":
+                return head + "Weekly off, except 00:00-00:30: the Friday S2 shift ends at 00:30 (+0.5 h, counted on Friday)."
         return head + CODE_LABELS.get(code, code)
 
 

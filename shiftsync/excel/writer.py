@@ -134,7 +134,7 @@ def _roster_sheet(wb: Workbook, roster: Roster, filter_note: str) -> None:
     ws.column_dimensions["D"].width = 15
     for i in range(len(dates)):
         ws.column_dimensions[_col(n_fixed + 1 + i)].width = 6.3
-    for j in range(6):
+    for j in range(7):
         ws.column_dimensions[_col(n_fixed + len(dates) + 1 + j)].width = 9
     hdr = [s.cell(h, font=HEAD_FONT, fill=HEAD_FILL, align=CENTER) for h in
            ("Employee ID", "Employee Name", "Team", "Location")]
@@ -144,7 +144,7 @@ def _roster_sheet(wb: Workbook, roster: Roster, filter_note: str) -> None:
         if d.weekday() == 0:
             c.border = Border(left=MED)
         hdr.append(c)
-    for lab in ("S1", "S2", "S3", "Workdays", "WO", "Other"):
+    for lab in ("S1", "S2", "S3", "Workdays", "WO", "Other", "Hours"):
         hdr.append(s.cell(lab, font=HEAD_FONT, fill=HEAD_FILL, align=CENTER))
     ws.append(hdr)
     for e in roster.employees:
@@ -159,6 +159,7 @@ def _roster_sheet(wb: Workbook, roster: Roster, filter_note: str) -> None:
         t = analytics.employee_totals(roster, e.employee_id)
         for v in (t.s1, t.s2, t.s3, t.workdays, t.wo, t.other):
             row.append(s.cell(v, align=CENTER, fmt="0"))
+        row.append(s.cell(t.hours, align=CENTER, fmt="0.00"))
         ws.append(row)
     ws.append([])
     if filter_note:
@@ -176,7 +177,7 @@ def _roster_sheet(wb: Workbook, roster: Roster, filter_note: str) -> None:
             txt += f"  {SHIFT_DEFS[Shift(code)].text}"
         ws.append([s.cell(code, fill=FILLS[code], align=CENTER, font=Font(bold=True, color=FONT_COLORS[code])),
                    s.cell(txt)])
-    ws.auto_filter.ref = f"A1:{_col(n_fixed + len(dates) + 6)}{1 + len(roster.employees)}"
+    ws.auto_filter.ref = f"A1:{_col(n_fixed + len(dates) + 7)}{1 + len(roster.employees)}"
     _setup_print(ws)
     ws.print_title_cols = "A:D"
 

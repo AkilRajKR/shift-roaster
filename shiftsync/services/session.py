@@ -6,10 +6,17 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
-from ..domain.policies import SchedulingPolicy
+from ..domain.policies import SchedulingPolicy, WeekendPolicy
 from ..excel.reader import ImportOptions, ImportResult, WorkbookInspection
 from ..scheduling.calendar_utils import MAX_YEAR, MIN_YEAR, add_months
 from .generate import GenerateRequest, GenerationResult
+
+
+def default_policy() -> SchedulingPolicy:
+    """App default: roster-date weekend (a Friday S2 shift runs to Saturday 00:30 and that half hour is counted in the
+    shift), organisational 11 h rest and a 48 h weekly cap so nobody is planned for extra work. Changeable in Settings."""
+    return SchedulingPolicy(weekend_policy=WeekendPolicy.ROSTER_DATE, acknowledge_roster_date_carryover=True,
+                            max_weekly_hours=48.0)
 
 
 @dataclass
@@ -20,7 +27,7 @@ class Session:
     imported: ImportResult | None = None
     year: int = field(default_factory=lambda: date.today().year)
     month: int = field(default_factory=lambda: date.today().month)
-    policy: SchedulingPolicy = field(default_factory=SchedulingPolicy)
+    policy: SchedulingPolicy = field(default_factory=lambda: default_policy())
     result: GenerationResult | None = None
     _gen_for: tuple[int, int] | None = None
     _gen_policy: SchedulingPolicy | None = None
@@ -35,8 +42,15 @@ class Session:
                     imported: ImportResult) -> None:
         self.path, self.inspection, self.options, self.imported = Path(path), inspection, options, imported
         if imported.policy is not None and imported.policy_found:
-            ack = self.policy.acknowledge_roster_date_carryover
-            self.policy = imported.policy.with_(acknowledge_roster_date_carryover=False if not ack else ack)
+            ip, cur = imported.policy, self.policy
+            if ip.weekend_policy is None:  # the workbook leaves the weekend choice open: keep the current choice
+                ip = ip.with_(weekend_policy=cur.weekend_policy, friday_mode=cur.friday_mode,
+                              acknowledge_roster_date_carryover=cur.acknowledge_roster_date_carryover)
+            elif ip.weekend_policy == WeekendPolicy.ROSTER_DATE:
+                ip = ip.with_(acknowledge_roster_date_carryover=cur.acknowledge_roster_date_carryover)
+            if ip.max_weekly_hours is None:
+                ip = ip.with_(max_weekly_hours=cur.max_weekly_hours)
+            self.policy = ip
         self.clear_result()
 
     def clear_result(self) -> None:

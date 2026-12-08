@@ -109,6 +109,9 @@ QPushButton:disabled {{ color: {t.muted}; background: {t.bg}; border-color: {t.b
 QPushButton#primary {{ background: {t.accent}; color: {t.accent_text}; border: 1px solid {t.accent}; font-weight: 650; }}
 QPushButton#primary:hover {{ background: {t.accent_hover}; border-color: {t.accent_hover}; }}
 QPushButton#primary:disabled {{ background: {t.surface2}; color: {t.muted}; border-color: {t.border}; }}
+QPushButton#primaryBig {{ background: {t.accent}; color: {t.accent_text}; border: 1px solid {t.accent}; border-radius: 16px;
+    font-size: 24px; font-weight: 700; padding: 28px 56px; }}
+QPushButton#primaryBig:hover {{ background: {t.accent_hover}; border-color: {t.accent_hover}; }}
 QPushButton#danger {{ color: {t.danger}; }}
 QPushButton#icon {{ padding: 6px 9px; }}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QTimeEdit, QPlainTextEdit, QTextEdit {{

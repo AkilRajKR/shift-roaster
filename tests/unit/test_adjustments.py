@@ -70,3 +70,41 @@ def test_leave_dates_survive_export_and_reimport(tmp_path):
     back = {e.employee_id: e for e in import_workbook(out).employees}
     assert back[emps[3].employee_id].leave_dates == leave
     assert back[emps[3].employee_id].fixed_shift == Shift.S2
+
+
+def test_hours_include_the_saturday_half_hour_and_match_real_intervals():
+    from datetime import time
+
+    from shiftsync.domain.shift import get_tz, interval_for, nominal_hours, saturday_tail_hours
+    emps = make_emps(6)
+    r = gen(emps, strict_policy())
+    tz = get_tz(r.roster.policy.timezone)
+    assert nominal_hours("S1") == nominal_hours("S2") == nominal_hours("S3") == 9.25
+    assert nominal_hours("S2A", time(23, 45)) == 8.5
+    assert saturday_tail_hours(date(2026, 12, 4), "S2") == 0.5 and saturday_tail_hours(date(2026, 12, 3), "S2") == 0.0
+    for e in emps:
+        t = analytics.employee_totals(r.roster, e.employee_id)
+        exact = 0.0
+        for d, code in zip(r.roster.dates, r.roster.codes[e.employee_id], strict=True):
+            iv = interval_for(d, code, tz, r.roster.policy.friday_alt_end)
+            if iv:
+                exact += (iv[1] - iv[0]).total_seconds() / 3600
+        assert abs(t.hours - exact) < 1e-6
+        assert t.hours <= 23 * 9.25 + 1e-6  # December 2026 has 23 weekdays: never more than one shift per weekday
+
+
+def test_friday_s2_under_roster_date_counts_tail_and_never_exceeds_weekly_cap():
+    from tests.conftest import roster_date_policy
+    emps = make_emps(6)
+    r = gen(emps, roster_date_policy(max_weekly_hours=48.0))
+    assert r.ok, [d.message for d in r.diagnostics]
+    assert sum(analytics.employee_totals(r.roster, e.employee_id).sat_tail for e in emps) > 0
+    assert not [i for i in r.report.errors if i.code == "MAX_WEEKLY_HOURS"]
+
+
+def test_session_default_policy_needs_no_prompt_and_blank_workbook_policy_keeps_it():
+    from shiftsync.domain.policies import WeekendPolicy
+    from shiftsync.services.session import Session
+    s = Session()
+    assert s.policy.weekend_policy == WeekendPolicy.ROSTER_DATE and s.policy.acknowledge_roster_date_carryover
+    assert s.policy.max_weekly_hours == 48.0 and not s.policy.problems()
