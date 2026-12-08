@@ -365,3 +365,23 @@ def test_drop_zone_accepts_only_xlsx(win, qtbot, template):
     win.p_import.drop.file_dropped.connect(got.append)
     win.p_import.drop.file_dropped.emit(str(template))
     assert got == [str(template)]
+
+
+def test_dashboard_team_filter_shows_one_teams_shifts_with_phone(win, qtbot, template):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    win.goto(0)
+    ov = win.p_overview
+    teams = [ov.team_filter.itemText(i) for i in range(ov.team_filter.count())]
+    assert teams[0] == "All teams" and len(teams) == 5
+    total = ov.team_table.rowCount()
+    assert total == 28
+    ov.team_filter.setCurrentIndex(ov.team_filter.findText("Support"))
+    rows = ov.team_table.rowCount()
+    assert 0 < rows < total
+    assert {ov.team_table.item(i, 2).text() for i in range(rows)} == {"Support"}
+    assert all(ov.team_table.item(i, 4).text().startswith("+91") for i in range(rows))
+    weeks = [ov.team_table.item(0, 5 + k).text() for k in range(5)]
+    assert all(w in ("S1", "S2", "S3") for w in weeks)

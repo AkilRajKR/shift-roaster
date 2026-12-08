@@ -28,6 +28,7 @@ class Employee:
     leave_dates: frozenset[date] = field(default_factory=frozenset)
     source: str = ""  # e.g. "Employees!row 7"
     id_generated: bool = False
+    phone: str = ""
 
     @property
     def eligible_shifts(self) -> frozenset[Shift]:

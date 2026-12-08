@@ -117,9 +117,29 @@ def observed_week_shifts(roster: Roster, employee_id: str) -> dict[date, Shift]:
     return out
 
 
-def weekly_distribution(roster: Roster) -> list[tuple[date, tuple[int, int, int]]]:
+def team_names(roster: Roster) -> list[str]:
+    return sorted({e.team for e in roster.employees}, key=str.casefold)
+
+
+def team_shift_table(roster: Roster, team: str | None = None) -> tuple[list[date], list[dict]]:
+    """Per-employee weekly shift for one team (or all teams when team is None). Read from the cells."""
+    mondays = [w.monday for w in roster.info.weeks]
+    rows: list[dict] = []
+    for e in roster.employees:
+        if team is not None and e.team != team:
+            continue
+        obs = observed_week_shifts(roster, e.employee_id)
+        t = employee_totals(roster, e.employee_id)
+        rows.append({"id": e.employee_id, "name": e.name, "team": e.team, "location": e.location, "phone": e.phone,
+                     "weeks": [obs.get(m) for m in mondays], "s1": t.s1, "s2": t.s2, "s3": t.s3})
+    return mondays, rows
+
+
+def weekly_distribution(roster: Roster, team: str | None = None) -> list[tuple[date, tuple[int, int, int]]]:
     acc: dict[date, list[int]] = {w.monday: [0, 0, 0] for w in roster.info.weeks}
     for e in roster.employees:
+        if team is not None and e.team != team:
+            continue
         for m, sh in observed_week_shifts(roster, e.employee_id).items():
             acc[m][sh.idx] += 1
     return [(m, (v[0], v[1], v[2])) for m, v in sorted(acc.items())]

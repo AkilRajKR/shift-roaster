@@ -63,14 +63,14 @@ def build_template(sample: bool = True) -> Workbook:
 
     emp = wb.create_sheet("Employees")
     _head(emp, ["Employee ID", "Employee Name", "Team", "Location", "Allowed Shifts", "Fixed Shift",
-                "Start Date", "End Date", "Active"], [14, 24, 20, 16, 16, 12, 14, 14, 10])
+                "Start Date", "End Date", "Active", "Phone Number"], [14, 24, 20, 16, 16, 12, 14, 14, 10, 18])
     n = 0
     if sample:
         for team, locs in TEAMS.items():
             for loc in locs:
                 n += 1
                 name = f"{FIRST[(n - 1) % len(FIRST)]} {INITIALS[n % len(INITIALS)]}"
-                emp.append([f"EMP{n:03d}", name, team, loc, None, None, None, None, "Yes"])
+                emp.append([f"EMP{n:03d}", name, team, loc, None, None, None, None, "Yes", f"+91 90000 {n:05d}"])
         # a few realistic optional-field examples
         emp["E5"] = "S1,S2"
         emp["F7"] = "S1"
@@ -78,8 +78,9 @@ def build_template(sample: bool = True) -> Workbook:
         emp["G10"].number_format = "yyyy-mm-dd"
         for r in range(2, emp.max_row + 1):
             emp.cell(r, 1).number_format = "@"
+            emp.cell(r, 10).number_format = "@"
     else:
-        emp.append(["EMP001", "Example Name", "Example Team", "Example City", None, None, None, None, "Yes"])
+        emp.append(["EMP001", "Example Name", "Example Team", "Example City", None, None, None, None, "Yes", "+91 90000 00001"])
 
     cov = wb.create_sheet("Coverage")
     _head(cov, ["Team", "Location", "Week Start", "Date", "S1 Target", "S2 Target", "S3 Target",
@@ -120,6 +121,7 @@ def build_template(sample: bool = True) -> Workbook:
         ("Employees", "Employee Name", "Yes", "Display name."),
         ("Employees", "Team", "Yes", "Team name; sheets without a Team column use the sheet name after you confirm."),
         ("Employees", "Location", "No", "Site/city. Blank = default location chosen at import. Any number of locations."),
+        ("Employees", "Phone Number", "No", "Contact number (any format, e.g. +91 98765 43210). Kept as text, shown in the roster inspector and exported."),
         ("Employees", "Allowed Shifts", "No", "e.g. S1,S3. Blank = all three shifts."),
         ("Employees", "Fixed Shift", "No", "Employee always works this shift (exempt from rotation)."),
         ("Employees", "Start/End Date", "No", "Employment dates; days outside are shown as NA."),

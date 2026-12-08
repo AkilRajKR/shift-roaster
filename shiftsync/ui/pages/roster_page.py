@@ -344,7 +344,7 @@ class _Inspector(QFrame):
         t = analytics.employee_totals(r, e.employee_id)
         obs = sorted(analytics.observed_week_shifts(r, e.employee_id).items())
         tz = get_tz(r.policy.timezone)
-        lines = [f"<b>{e.name}</b><br>{e.employee_id} &middot; {e.team} / {e.location}",
+        lines = [f"<b>{e.name}</b><br>{e.employee_id} &middot; {e.team} / {e.location}" + (f"<br>Phone: {e.phone}" if e.phone else ""),
                  f"<span style='color:gray'>Source: {e.source or 'n/a'}</span>",
                  f"<br><b>Totals</b>: S1 {t.s1} &middot; S2 {t.s2} &middot; S3 {t.s3} &middot; work {t.workdays} &middot; WO {t.wo} &middot; other {t.other}",
                  "<br><b>Weekly sequence</b>"]
