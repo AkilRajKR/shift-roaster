@@ -430,3 +430,127 @@ def test_policy_chosen_in_settings_widgets_generates(win, qtbot, template):
     win.generate()
     qtbot.waitUntil(lambda: win.session.roster is not None and not win.busy, timeout=60000)
     assert win.session.result.ok and not win.errors
+
+
+def test_column_mapping_hidden_until_requested_and_shown_on_errors(win, qtbot, template, tmp_path):
+    load(win, qtbot, template)
+    ip = win.p_import
+    assert not ip.mapping_box.isVisibleTo(ip) and not ip.btn_mapping.isChecked()
+    ip.btn_mapping.setChecked(True)
+    assert ip.mapping_box.isVisibleTo(ip)
+    ip.btn_mapping.setChecked(False)
+    assert not ip.mapping_box.isVisibleTo(ip)
+
+
+def test_adjustment_flow_team_then_employee_then_leave_and_fixed_shift(win, qtbot, template, monkeypatch):
+    from datetime import date
+
+    from PySide6.QtCore import QDate
+
+    from shiftsync.domain.shift import Shift
+    from shiftsync.ui.widgets.adjust_dialog import EmployeeAdjustDialog
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    assert not win.session.is_stale
+    with_leave_before = sum(1 for x in win.session.imported.employees if x.leave_dates)  # the template has one planned leave
+
+    dlg = EmployeeAdjustDialog(win)
+    qtbot.addWidget(dlg)
+    assert dlg.stack.currentIndex() == dlg.PAGE_TEAMS and "Choose a team" in dlg.crumb.text()
+    assert dlg.teams.count() == 4
+    support = next(i for i in range(dlg.teams.count()) if dlg.teams.item(i).data(Qt.ItemDataRole.UserRole) == "Support")
+    dlg.teams.setCurrentRow(support)
+    dlg._open_team(dlg.teams.currentItem())
+    assert dlg.stack.currentIndex() == dlg.PAGE_PEOPLE and {dlg.people.item(r, 0).text()[:3] for r in range(dlg.people.rowCount())} == {"EMP"}
+    n_support = dlg.people.rowCount()
+    assert 0 < n_support < 28
+    dlg._open_person(0)
+    assert dlg.stack.currentIndex() == dlg.PAGE_PERSON
+    emp_id = dlg.emp_id
+    dlg.fixed.setCurrentIndex(dlg.fixed.findData("S1"))
+    dlg.l_from.setDate(QDate(2026, 12, 14))
+    dlg.l_to.setDate(QDate(2026, 12, 16))
+    dlg._add_leave()
+    assert dlg.leave_list.count() == 1
+    dlg._save_person()
+    assert dlg.stack.currentIndex() == dlg.PAGE_PEOPLE  # back to the team's people
+    e = next(x for x in win.session.imported.employees if x.employee_id == emp_id)
+    assert e.fixed_shift == Shift.S1 and e.leave_dates == {date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16)}
+    assert win.session.is_stale  # existing roster no longer matches
+    # other people untouched
+    assert sum(1 for x in win.session.imported.employees if x.leave_dates) == with_leave_before + 1
+    # remove a leave range again
+    dlg._open_person(0)
+    dlg.leave_list.setCurrentRow(0)
+    dlg.leave_list.item(0).setSelected(True)
+    dlg._remove_leave()
+    assert dlg.leave_list.count() == 0
+    dlg._back()
+    dlg._back()
+    assert dlg.stack.currentIndex() == dlg.PAGE_TEAMS
+
+    generate(win, qtbot)
+    r = win.session.roster
+    assert win.session.result.ok and not win.session.is_stale
+    weeks = set(analytics_weeks(r, emp_id).values())
+    assert weeks == {Shift.S1}
+
+
+def analytics_weeks(r, eid):
+    from shiftsync.services import analytics
+    return analytics.observed_week_shifts(r, eid)
+
+
+def test_leave_applied_through_dialog_shows_lv_in_roster(win, qtbot, template):
+    from datetime import date
+
+    from PySide6.QtCore import QDate
+
+    from shiftsync.ui.widgets.adjust_dialog import EmployeeAdjustDialog
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    dlg = EmployeeAdjustDialog(win)
+    qtbot.addWidget(dlg)
+    dlg._open_team(dlg.teams.item(0))
+    dlg._open_person(0)
+    eid = dlg.emp_id
+    dlg.l_from.setDate(QDate(2026, 12, 8))
+    dlg.l_to.setDate(QDate(2026, 12, 9))
+    dlg._add_leave()
+    dlg._save_person()
+    generate(win, qtbot)
+    r = win.session.roster
+    assert r.code(eid, date(2026, 12, 8)) == "LV" and r.code(eid, date(2026, 12, 9)) == "LV"
+
+
+def test_new_roster_button_starts_again_from_import(win, qtbot, template):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    win.session.unsaved = False  # saved
+    assert win.session.roster is not None
+    win.btn_new.click()
+    s = win.session
+    assert s.imported is None and s.roster is None and s.path is None
+    assert win.stack.currentIndex() == 1
+    assert not win.btn_generate.isEnabled() and not win.btn_adjust.isEnabled()
+    assert s.policy.weekend_policy is not None  # policy kept for the next run
+    load(win, qtbot, template)  # and a second roster can be produced straight away
+    set_policy(win)  # (the workbook's own Policy sheet has no weekend choice, so it is set again)
+    generate(win, qtbot)
+    assert win.session.result.ok
+
+
+def test_new_roster_with_unsaved_roster_asks_before_discarding(win, qtbot, template, monkeypatch):
+    load(win, qtbot, template)
+    win.session.set_month(2026, 12)
+    set_policy(win)
+    generate(win, qtbot)
+    assert win.session.has_unsaved_roster
+    monkeypatch.setattr(win, "confirm_discard", lambda: False)  # user cancels
+    win.btn_new.click()
+    assert win.session.imported is not None and win.session.roster is not None

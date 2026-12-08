@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -25,6 +25,7 @@ class Session:
     _gen_for: tuple[int, int] | None = None
     _gen_policy: SchedulingPolicy | None = None
     _gen_fingerprint: str = ""
+    _gen_employees: list | None = None
     soft_gap_ack: bool = False
     saved_path: Path | None = None
     unsaved: bool = False
@@ -45,6 +46,22 @@ class Session:
         self.soft_gap_ack = False
         self.unsaved = False
         self.saved_path = None
+
+    def update_employee(self, employee_id: str, **changes) -> None:
+        """Per-person adjustments (fixed shift, employment dates, leave). Marks an existing roster stale."""
+        if self.imported is None:
+            raise ValueError("Import a workbook first.")
+        for i, e in enumerate(self.imported.employees):
+            if e.employee_id == employee_id:
+                self.imported.employees[i] = replace(e, **changes)
+                return
+        raise KeyError(employee_id)
+
+    def start_new(self) -> None:
+        """Begin again from step 1. Month and policy are kept so the next run needs fewer clicks."""
+        self.path = self.inspection = self.options = self.imported = None
+        self.clear_result()
+        self._gen_employees = None
 
     # ------------------------------------------------------------ month/policy
     def set_month(self, year: int, month: int) -> None:
@@ -71,6 +88,7 @@ class Session:
         if res.roster is not None:
             self._gen_for = (self.year, self.month)
             self._gen_policy = self.policy
+            self._gen_employees = list(self.imported.employees) if self.imported else None
             self.unsaved = True
             self.soft_gap_ack = False
             self.saved_path = None
@@ -83,6 +101,8 @@ class Session:
     def is_stale(self) -> bool:
         if self.result is None or self.result.roster is None:
             return False
+        if self.imported is not None and self._gen_employees is not None and self._gen_employees != self.imported.employees:
+            return True
         return self._gen_for != (self.year, self.month) or self._gen_policy != self.policy
 
     @property
