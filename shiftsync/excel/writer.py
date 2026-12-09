@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from copy import copy
 from datetime import date, datetime, timedelta
 
 from openpyxl import Workbook
@@ -47,6 +48,7 @@ THIN = Side(style="thin", color="BFBFBF")
 MED = Side(style="medium", color="1F3A5F")
 CENTER = Alignment(horizontal="center", vertical="center")
 WRAP = Alignment(wrap_text=True, vertical="top")
+MON_BORDER = Border(left=MED)
 
 
 class _Sheet:
@@ -63,18 +65,28 @@ class _Sheet:
             c.data_type = "s"  # never let Excel treat user text as a formula
             if looks_like_formula(value):
                 c.quotePrefix = True
-        if font:
-            c.font = font
-        if fill:
-            c.fill = PatternFill("solid", fgColor=fill) if isinstance(fill, str) else fill
-        if fmt:
-            c.number_format = fmt
-        elif isinstance(value, datetime):
-            c.number_format = "yyyy-mm-dd" if (value.hour, value.minute, value.second) == (0, 0, 0) else "yyyy-mm-dd hh:mm"
-        if align:
-            c.alignment = align
-        if border:
-            c.border = border
+        if not fmt and isinstance(value, datetime):
+            fmt = "yyyy-mm-dd" if (value.hour, value.minute, value.second) == (0, 0, 0) else "yyyy-mm-dd hh:mm"
+        if not (font or fill or fmt or align or border):
+            return c
+        # StyleArray holds indices into THIS workbook's style tables, so the cache must live on the workbook itself
+        cache = self.ws.parent.__dict__.setdefault("_shiftsync_style_cache", {})
+        key = (font, fill, fmt, align, border, c.quotePrefix)
+        cached = cache.get(key)
+        if cached is None:
+            if font:
+                c.font = font
+            if fill:
+                c.fill = PatternFill("solid", fgColor=fill) if isinstance(fill, str) else fill
+            if fmt:
+                c.number_format = fmt
+            if align:
+                c.alignment = align
+            if border:
+                c.border = border
+            cache[key] = copy(c._style)
+        else:
+            c._style = copy(cached)
         return c
 
     def header(self, labels, widths=None):
@@ -84,7 +96,13 @@ class _Sheet:
         self.ws.append([self.cell(h, font=HEAD_FONT, fill=HEAD_FILL, align=CENTER) for h in labels])
 
     def row(self, values, **kw):
-        self.ws.append([self.cell(v, **kw) for v in values])
+        if kw:
+            self.ws.append([self.cell(v, **kw) for v in values])
+            return
+        # No styling requested: hand plain numbers/strings straight to openpyxl (much faster); only dates (need a number
+        # format) and formula-looking text (must be forced to a string cell) go through the styled path.
+        self.ws.append([v if (v is None or isinstance(v, (int, float, bool)) or (isinstance(v, str) and not looks_like_formula(v)))
+                        else self.cell(v) for v in values])
 
 
 def _col(n: int) -> str:
@@ -147,14 +165,14 @@ def _roster_sheet(wb: Workbook, roster: Roster, filter_note: str) -> None:
     for lab in ("S1", "S2", "S3", "Workdays", "WO", "Other", "Hours"):
         hdr.append(s.cell(lab, font=HEAD_FONT, fill=HEAD_FILL, align=CENTER))
     ws.append(hdr)
+    code_fonts: dict = {}
     for e in roster.employees:
         codes = roster.codes[e.employee_id]
         row = [s.cell(e.employee_id), s.cell(e.name), s.cell(e.team), s.cell(e.location)]
         for d, code in zip(dates, codes, strict=True):
-            c = s.cell(code, font=Font(bold=code in WORK_CODES, color=FONT_COLORS.get(code, "000000"), size=9),
-                       fill=FILLS.get(code), align=CENTER)
-            if d.weekday() == 0:
-                c.border = Border(left=MED)
+            c = s.cell(code, font=code_fonts.get(code) or code_fonts.setdefault(
+                code, Font(bold=code in WORK_CODES, color=FONT_COLORS.get(code, "000000"), size=9)),
+                fill=FILLS.get(code), align=CENTER, border=MON_BORDER if d.weekday() == 0 else None)
             row.append(c)
         t = analytics.employee_totals(roster, e.employee_id)
         for v in (t.s1, t.s2, t.s3, t.workdays, t.wo, t.other):

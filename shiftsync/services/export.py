@@ -142,3 +142,83 @@ def export_import_errors(dest: str | Path, issues, *, source_path: str | Path | 
         return wb
 
     return _atomic_save(build, Path(dest), lambda p: load_workbook(p, read_only=True).close(), allow_overwrite, source_path)
+
+
+def subset_roster(roster: Roster, employee_ids) -> Roster:
+    """The same roster restricted to some employees (for filtered / per-team / per-location / per-shift exports)."""
+    from dataclasses import replace
+
+    from ..domain.roster import build_groups, freeze_mapping
+    keep = [e for e in roster.employees if e.employee_id in set(employee_ids)]
+    if not keep:
+        raise ExportRefused("No employees match the current selection, so there is nothing to export.")
+    ids = {e.employee_id for e in keep}
+    return replace(roster, employees=tuple(keep),
+                   codes=freeze_mapping({k: v for k, v in roster.codes.items() if k in ids}),
+                   week_shifts=freeze_mapping({k: v for k, v in roster.week_shifts.items() if k in ids}),
+                   groups=build_groups(keep, roster.policy.pool_by),
+                   overrides=tuple(o for o in roster.overrides if o.employee_id in ids))
+
+
+def export_selection(roster: Roster, report: ValidationReport, dest: str | Path, employee_ids, note: str, *,
+                     source_path: str | Path | None = None, allow_overwrite: bool = False,
+                     soft_gap_ack: bool = False) -> Path:
+    """Export only the chosen employees. Validity is that of the full roster (already independently validated);
+    the workbook states that it is a filtered export so coverage columns are not mistaken for the whole team."""
+    sub = subset_roster(roster, employee_ids)
+    return export_roster(sub, report, dest, source_path=source_path, allow_overwrite=allow_overwrite,
+                         soft_gap_ack=soft_gap_ack, filter_note=f"FILTERED EXPORT: {note} ({len(sub.employees)} of "
+                                                                f"{len(roster.employees)} employees)")
+
+
+def export_report(roster: Roster, report: ValidationReport, dest: str | Path, kind: str, *,
+                  source_path: str | Path | None = None, allow_overwrite: bool = False) -> Path:
+    """Small stand-alone reports: kind = 'workforce' | 'coverage' | 'exceptions'."""
+    from ..excel.safety import looks_like_formula
+    from . import analytics, insights
+
+    def txt(v):
+        return "'" + v if isinstance(v, str) and looks_like_formula(v) else v
+
+    def build() -> Workbook:
+        wb = Workbook(write_only=True)
+        ws = wb.create_sheet({"workforce": "Workforce Summary", "coverage": "Coverage Report",
+                              "exceptions": "Exceptions"}[kind])
+        bold = Font(bold=True)
+        from openpyxl.cell import WriteOnlyCell
+
+        def head(labels):
+            cells = []
+            for h in labels:
+                c = WriteOnlyCell(ws, value=h)
+                c.font = bold
+                cells.append(c)
+            ws.append(cells)
+        ws.append([f"ShiftSync {kind} report - {roster.info.year}-{roster.info.month:02d}"])
+        if kind == "workforce":
+            head(["Employee ID", "Name", "Team", "Location", "Phone", "S1", "S2", "S3", "Workdays", "WO", "Other", "Hours"])
+            for e in roster.employees:
+                t = analytics.employee_totals(roster, e.employee_id)
+                ws.append([txt(x) for x in (e.employee_id, e.name, e.team, e.location, e.phone, t.s1, t.s2, t.s3, t.workdays,
+                                            t.wo, t.other, t.hours)])
+        elif kind == "coverage":
+            head(["Team", "Location", "Week of", "Shift", "Required", "Assigned", "Difference", "Status"])
+            for c in insights.heatmap(roster, "week"):
+                ws.append([txt(c.team), txt(c.location), c.when.isoformat(), c.shift,
+                           "" if c.required is None else c.required, c.assigned,
+                           "" if c.difference is None else c.difference, c.status])
+        else:
+            head(["Severity", "Rule", "Detail", "Employee", "Date"])
+            for i in [*report.errors, *report.warnings]:
+                ws.append([str(i.severity.value if hasattr(i.severity, "value") else i.severity), i.code, txt(i.message),
+                           txt(i.employee_id), i.on_date.isoformat() if i.on_date else ""])
+            for g in report.soft_gaps:
+                ws.append(["SOFT", "TARGET_GAP", f"{g.shift} short by {g.gap} (target {g.target}, assigned {g.actual})",
+                           "", g.on_date.isoformat()])
+        return wb
+
+    def verify(path: Path) -> None:
+        wb = load_workbook(path, read_only=True)
+        wb.close()
+
+    return _atomic_save(build, Path(dest), verify, allow_overwrite, source_path)

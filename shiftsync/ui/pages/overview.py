@@ -19,10 +19,12 @@ from PySide6.QtWidgets import (
 
 from ...domain.policies import FridayMode, RotationMode, WeekendPolicy
 from ...scheduling.calendar_utils import month_info
-from ...services import analytics
+from ...services import analytics, insights
 from .. import theme
 from ..widgets.cards import Banner, KpiCard, MiniCalendar
 from ..widgets.charts import HBarChart, HistogramChart, StackedBarChart
+from ..widgets.insight_views import DrillDialog, FairnessView, HeatmapView, SmartFixView
+from ..widgets.ops_dialogs import WhatIfDialog
 
 
 class OverviewPage(QWidget):
@@ -75,16 +77,36 @@ class OverviewPage(QWidget):
         self.banner = Banner()
         lay.addWidget(self.banner)
 
+        self.summary = QLabel()
+        self.summary.setObjectName("muted")
+        self.summary.setTextFormat(Qt.TextFormat.RichText)
+        self.btn_report = QPushButton("Validation report")
+        self.btn_report.setToolTip("Every import finding with its row, column, reason and the recommended correction")
+        self.btn_report.clicked.connect(self.show_validation_report)
+        self.btn_whatif = QPushButton("What-if...")
+        self.btn_whatif.setToolTip("Try extra leave, staffing changes, additions or removals on a copy and compare")
+        self.btn_whatif.clicked.connect(self.open_whatif)
+        sl = QHBoxLayout()
+        sl.addWidget(self.summary, 1)
+        sl.addWidget(self.btn_whatif)
+        sl.addWidget(self.btn_report)
+        lay.addLayout(sl)
+
         kl = QHBoxLayout()
         kl.setSpacing(8)
         self.cards: dict[str, KpiCard] = {}
-        for k, lab in (("employees", "Employees"), ("teams", "Teams"), ("calendar_days", "Calendar days"),
-                       ("working_days", "Working days (Mon-Fri)"), ("weekend_days", "Weekend days"),
-                       ("planned", "Planned shifts"), ("coverage", "Target coverage"), ("hours", "Planned hours")):
+        # key, caption, drill-down KPI key (None = not drillable)
+        self._drill = {"employees": "employees", "leave": "leave", "unassigned": "unassigned", "coverage": "under",
+                       "under": "under", "violations": "violations", "hours": None, "planned": None, "teams": "employees"}
+        for k, lab in (("employees", "Employees"), ("teams", "Teams"), ("leave", "On leave"),
+                       ("unassigned", "Unassigned"), ("coverage", "Target coverage"), ("under", "Understaffed shifts"),
+                       ("violations", "Policy findings"), ("planned", "Planned shifts"), ("hours", "Planned hours")):
             c = KpiCard(lab)
-            c.setMinimumWidth(100)
+            c.setMinimumWidth(96)
             self.cards[k] = c
             kl.addWidget(c, 1)
+            if self._drill[k]:
+                c.clicked.connect(lambda key=self._drill[k]: self.drill(key))
         lay.addLayout(kl)
 
         main = QHBoxLayout()
@@ -146,7 +168,19 @@ class OverviewPage(QWidget):
         self.policy_text.setContentsMargins(10, 10, 10, 10)
         self.tabs.addTab(self.policy_text, "Policy")
         main.addWidget(self.tabs, 3)
-        lay.addLayout(main, 1)
+        team_page = QWidget()
+        team_page.setLayout(main)
+        main.setContentsMargins(0, 4, 0, 0)
+        self.views = QTabWidget()
+        self.views.setDocumentMode(True)
+        self.heat = HeatmapView(self.win)
+        self.fix = SmartFixView(self.win)
+        self.fair = FairnessView(self.win)
+        for w, name in ((team_page, "Team shifts"), (self.heat, "Coverage heatmap"), (self.fix, "Smart Fix"),
+                        (self.fair, "Workload && fairness")):
+            self.views.addTab(w, name)
+        self.views.currentChanged.connect(self._view_changed)
+        lay.addWidget(self.views, 1)
         self.stack.addWidget(dash)
 
     # ------------------------------------------------------------------
@@ -157,12 +191,6 @@ class OverviewPage(QWidget):
         self.stack.setCurrentIndex(0 if imp is None else 1)
         self._banner()
         c = self.cards
-        c["calendar_days"].set_value(info.days)
-        c["working_days"].set_value(info.workdays)
-        c["weekend_days"].set_value(info.weekend_days)
-        if imp is None:
-            return
-        self.subtitle.setText(f"{info.label}  |  {imp.source_name} ({len(imp.employees)} employees)")
         self.cal_title.setText(f"{info.label} calendar")
         self.calendar.set_info(info)
         self.cal_note.setText(
@@ -170,10 +198,28 @@ class OverviewPage(QWidget):
             f"{len(info.weeks)} Monday-based week blocks"
             + (" (first week partial)" if info.weeks[0].is_partial else "")
             + (f"; leap year, February has {info.days} days" if info.is_leap and info.month == 2 else ""))
+        if imp is None:
+            return
+        sm = insights.import_summary(imp)
+        self.summary.setText(
+            f"<b>{sm.total_records}</b> records &middot; <b>{sm.valid}</b> valid &middot; <b>{sm.invalid}</b> invalid &middot; "
+            f"<b>{sm.duplicates}</b> duplicate &middot; <b>{sm.locations}</b> locations &middot; <b>{sm.teams}</b> teams &middot; "
+            f"<b>{sm.restricted}</b> with scheduling restrictions")
+        self.btn_report.setText(f"Validation report ({len(imp.issues)})")
+        self.btn_whatif.setEnabled(s.roster is not None and not s.is_stale)
+        self.subtitle.setText(f"{info.label}  |  {imp.source_name} ({len(imp.employees)} employees)")
         r = s.roster
         c["employees"].set_value(len(imp.employees))
         c["teams"].set_value(len(imp.teams))
         if r is not None:
+            ik = insights.kpis(r, s.result.report)
+            c["leave"].set_value(ik["leave"].value)
+            c["unassigned"].set_value(ik["unassigned"].value)
+            c["under"].set_value(ik["under"].value)
+            c["violations"].set_value(ik["violations"].value)
+            for key, kk in self._drill.items():
+                if kk:
+                    c[key].set_drill(True, "Click to see the details behind this number")
             k = analytics.kpis(r)
             c["planned"].set_value(f"{k['planned_assignments']:,}")
             cov = k["coverage_pct"]
@@ -181,7 +227,7 @@ class OverviewPage(QWidget):
                                     f"{k['shortage_units']} short" if cov is not None else "no targets")
             tot = [analytics.employee_totals(r, e.employee_id) for e in r.employees]
             hrs = [t.hours for t in tot]
-            c["hours"].set_value(f"{sum(hrs):,.1f}", f"{min(hrs):g}-{max(hrs):g} h per person" if hrs else "")
+            c["hours"].set_value(f"{sum(hrs):,.0f}", f"{min(hrs):g}-{max(hrs):g} h each" if hrs else "")
             rows = analytics.coverage_rows(r)
             self._fill_team_filter(r)
             self.c_week.set_data([(f"{m:%d %b}", v) for m, v in analytics.weekly_distribution(r, self._team())])
@@ -191,14 +237,53 @@ class OverviewPage(QWidget):
                                 "No staffing gaps: every soft target is met" if r else None)
             self.c_bal.set_balance(analytics.rotation_balance(r))
         else:
-            for kk in ("planned", "coverage", "hours"):
+            for kk in ("planned", "coverage", "hours", "leave", "unassigned", "under", "violations"):
                 c[kk].set_value(None)
+                c[kk].set_drill(False)
             self.c_week.set_data([])
             self._fill_team_filter(None)
             self.c_team.set_rows([])
             self.c_gap.set_rows([], "N/A - no roster generated yet")
             self.c_bal.set_balance({})
         self.policy_text.setText(self._policy_html())
+        self._view_changed(self.views.currentIndex())
+
+    def _view_changed(self, i: int) -> None:
+        if self.win.session.imported is None:
+            return
+        refresher = {1: self.heat.refresh, 2: self.fix.refresh, 3: self.fair.refresh}.get(i)
+        if refresher:
+            refresher()
+
+    def drill(self, key: str) -> None:
+        s = self.win.session
+        if s.roster is None or s.result is None or s.result.report is None:
+            return
+        k = insights.kpis(s.roster, s.result.report)[key]
+        DrillDialog(self.win, f"{k.label}: {k.value}", k.headers, k.rows,
+                    "These are the exact rows behind the number on the card.").exec()
+
+    def open_whatif(self) -> None:
+        s = self.win.session
+        if s.roster is None or s.is_stale:
+            self.win.error("What-if", "Generate an up-to-date roster first; the what-if compares against it.")
+            return
+        dlg = WhatIfDialog(self.win, self.win)
+        if dlg.exec() and dlg.result is not None and dlg.result.ok:
+            s.apply_what_if(dlg.result)
+            self.win.lbl_status.setText("What-if applied to the roster. Ctrl+Z on the Monthly Roster undoes it.")
+            self.win.refresh_all()
+
+    def show_validation_report(self) -> None:
+        imp = self.win.session.imported
+        if imp is None:
+            return
+        rows = insights.validation_rows(imp)
+        DrillDialog(self.win, "Import validation report", ("Severity", "Sheet", "Row", "Column", "Reason", "Recommended fix"),
+                    [(r["severity"], r["sheet"], r["row"], r["column"], r["reason"], r["fix"]) for r in rows],
+                    "No record is silently dropped: errors are excluded from scheduling and listed here. Fix them in the "
+                    "Excel file (or with Leave && fixed shifts for dates and shifts) and choose the workbook again."
+                    if rows else "No findings: every row was read cleanly.").exec()
 
     # ---------------------------------------------------------- team filter / team shift table
     def _team(self) -> str | None:

@@ -6,7 +6,7 @@ import hashlib
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from .. import RULES_VERSION
@@ -17,7 +17,7 @@ from ..domain.policies import (
     SchedulingPolicy,
     Strategy,
 )
-from ..domain.roster import Override, Roster, SolverInfo, build_groups, freeze_mapping
+from ..domain.roster import Roster, SolverInfo, build_groups, freeze_mapping
 from ..domain.shift import SHIFT_ORDER, Shift
 from ..scheduling.builder import build_codes
 from ..scheduling.calendar_utils import MonthInfo, month_info, week_index
@@ -209,21 +209,9 @@ def _make_roster(req, info, groups, ordered, week_shifts, phases, history, solve
 def apply_override(roster: Roster, employee_id: str, monday: date, shift: Shift,
                    reason: str) -> tuple[Roster | None, ValidationReport]:
     """Session-only manual override of one employee's weekly shift. Re-validated immediately; rejected if invalid."""
-    if not reason.strip():
-        raise ValueError("A reason is required for a manual override.")
-    emp = roster.employee(employee_id)
-    ws = dict(roster.week_shifts.get(employee_id, {}))
-    ws[monday] = shift
-    new_codes = dict(roster.codes)
-    new_codes[employee_id] = build_codes(emp, roster.dates, ws, roster.policy)
-    all_ws = {k: dict(v) for k, v in roster.week_shifts.items()}
-    all_ws[employee_id] = ws
-    ov = Override(employee_id, monday, shift, reason.strip(), datetime.now().astimezone())
-    cand = replace(roster, codes=freeze_mapping(new_codes),
-                   week_shifts=freeze_mapping({k: freeze_mapping(v) for k, v in all_ws.items()}),
-                   overrides=roster.overrides + (ov,))
-    rep = validate_roster(cand)
-    return (cand if rep.ok else None), rep
+    from .ops import apply_changes
+    roster.employee(employee_id)  # KeyError for an unknown employee, as before
+    return apply_changes(roster, [(employee_id, monday, shift)], reason)
 
 
 def propose_allocation(employees: list[Employee], policy: SchedulingPolicy):

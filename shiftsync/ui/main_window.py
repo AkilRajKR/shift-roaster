@@ -6,7 +6,7 @@ import os
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QSize, QUrl, Slot
+from PySide6.QtCore import QSize, Qt, QUrl, Slot
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -169,6 +169,11 @@ class MainWindow(QMainWindow):
         self.btn_new.setToolTip("Discard the current data and start again from Import")
         self.btn_generate = QPushButton("Generate Roster")
         self.btn_generate.setObjectName("primary")
+        self.btn_download = QPushButton("Download Excel")
+        self.btn_download.setObjectName("primary")
+        self.btn_download.setToolTip("Validate and save the roster as an Excel workbook (Ctrl+S)")
+        self.btn_nextmonth = QPushButton("Next month")
+        self.btn_nextmonth.setToolTip("Carry employees, policy, shift restrictions and rotation history forward to next month")
         self.btn_theme = QPushButton("Dark")
         self.btn_theme.setAccessibleName("Toggle light or dark theme")
         self.btn_help = QPushButton("Help")
@@ -180,11 +185,14 @@ class MainWindow(QMainWindow):
         tl.addWidget(self.lbl_file, 1)
         tl.addWidget(self.btn_choose)
         tl.addWidget(self.btn_adjust)
-        tl.addWidget(self.btn_new)
-        tl.addWidget(self.btn_settings)
+        tl.addWidget(self.btn_nextmonth)
         tl.addWidget(self.btn_generate)
-        tl.addWidget(self.btn_theme)
-        tl.addWidget(self.btn_help)
+        tl.addWidget(self.btn_download)
+        # Rarely used actions live at the bottom of the sidebar so the top bar keeps the three main actions readable.
+        for b in (self.btn_settings, self.btn_new, self.btn_theme, self.btn_help):
+            b.setObjectName("nav")
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            sv.insertWidget(sv.count() - 1, b)
         right.addWidget(top)
 
         self.stack = QStackedWidget()
@@ -219,6 +227,9 @@ class MainWindow(QMainWindow):
         self.cb_month.activated.connect(lambda _i: self._month_year_edited())
         self.sp_year.valueChanged.connect(lambda _v: self._month_year_edited())
         self.btn_generate.clicked.connect(self.generate)
+        self.btn_download.clicked.connect(self.export_roster)
+        self.btn_nextmonth.clicked.connect(self.next_month)
+        QShortcut(QKeySequence("Ctrl+S"), self, activated=self.export_roster)
         self.btn_choose.clicked.connect(self.choose_file)
         self.btn_settings.clicked.connect(lambda: self.goto(PAGE_SETTINGS))
         self.btn_adjust.clicked.connect(self.open_adjustments)
@@ -235,8 +246,7 @@ class MainWindow(QMainWindow):
 
     def _fix_topbar_widths(self) -> None:
         """Never clip a top-bar button label (size hints depend on the active style sheet)."""
-        for b in (self.btn_choose, self.btn_adjust, self.btn_new, self.btn_settings, self.btn_generate,
-                  self.btn_theme, self.btn_help):
+        for b in (self.btn_choose, self.btn_adjust, self.btn_nextmonth, self.btn_generate, self.btn_download):
             b.setMinimumWidth(0)
             b.setMinimumWidth(b.sizeHint().width() + 4)
 
@@ -247,8 +257,8 @@ class MainWindow(QMainWindow):
         for b, icon in self.nav_buttons:
             b.setIcon(make_icon(icon, t.nav_text, 20))
         self.btn_theme.setText("Light" if t.name == "dark" else "Dark")
-        self.btn_theme.setIcon(make_icon("sun" if t.name == "dark" else "moon", t.text, 18))
-        self.btn_help.setIcon(make_icon("help", t.text, 18))
+        self.btn_theme.setIcon(make_icon("sun" if t.name == "dark" else "moon", t.nav_text, 18))
+        self.btn_help.setIcon(make_icon("help", t.nav_text, 18))
         self.refresh_all()
 
     def toggle_theme(self) -> None:
@@ -292,9 +302,11 @@ class MainWindow(QMainWindow):
         self.btn_generate.setEnabled(bool(s.imported and s.imported.can_schedule) and self._job is None)
         self.btn_adjust.setEnabled(bool(s.imported and s.imported.employees) and self._job is None)
         self.btn_new.setEnabled(self._job is None)
+        self.btn_download.setEnabled(s.can_export and self._job is None)
+        self.btn_nextmonth.setEnabled(s.roster is not None and not s.is_stale and self._job is None)
         self.btn_generate.setText("Regenerate Roster" if s.is_stale else "Generate Roster")
         self._fix_topbar_widths()
-        title = "ShiftSync 2.0"
+        title = f"ShiftSync {__version__}"
         if s.has_unsaved_roster:
             title += " - unsaved roster"
         if s.is_stale:
@@ -335,7 +347,7 @@ class MainWindow(QMainWindow):
 
     def refresh_all_but_settings(self) -> None:
         s = self.session
-        self.setWindowTitle("ShiftSync 2.0" + (" (STALE)" if s.is_stale else ""))
+        self.setWindowTitle(f"ShiftSync {__version__}" + (" (STALE)" if s.is_stale else ""))
         banner = self.p_settings.banner
         probs = s.policy.problems()
         if probs:
@@ -421,6 +433,13 @@ class MainWindow(QMainWindow):
         worker.cancelled.connect(self._job_cancelled)
         job.start()
 
+    def start_background(self, worker, on_done, busy: str) -> bool:
+        """Run analytics / what-if / filtered exports off the GUI thread. Returns False if another job is running."""
+        if self._job is not None:
+            return False
+        self._start_job(worker, on_done, busy, cancellable=False)
+        return True
+
     @Slot(object)
     def _slot_finished(self, result) -> None:
         cb, self._job_cb = self._job_cb, None
@@ -452,7 +471,7 @@ class MainWindow(QMainWindow):
     def _job_failed(self, msg: str) -> None:
         self._end_job()
         self.lbl_status.setText("Failed")
-        self.error("Operation failed", msg.split("\n\n")[0] if msg.startswith(("The ", "File", "Only", "This", "A ")) else msg)
+        self.error("That did not work", msg)
 
     @Slot()
     def _job_cancelled(self) -> None:
@@ -509,6 +528,28 @@ class MainWindow(QMainWindow):
             self.lbl_status.setText("Employee settings changed" + (" - regenerate the roster to apply them"
                                                                     if self.session.roster is not None else ""))
         self.refresh_all()
+
+    def next_month(self) -> None:
+        """One action: carry everything forward and move to the next month, ready to generate."""
+        s = self.session
+        if self.busy or s.roster is None or s.is_stale:
+            return
+        if s.has_unsaved_roster and not self.confirm(
+                "Next month", "This month's roster has not been downloaded yet. Moving on keeps your employees and "
+                "rotation history but discards the unsaved roster.\n\nContinue to next month?", "Continue"):
+            return
+        plan = s.next_month_plan()
+        self.p_settings.load_policy(s.policy)
+        self._sync_month_controls()
+        self.refresh_all()
+        notes = [f"{plan['employees']} employees carried forward with rotation history for {plan['history_records']}."]
+        if plan["expired_leave_days_dropped"]:
+            notes.append(f"{plan['expired_leave_days_dropped']} expired leave day(s) were not carried over.")
+        if plan["ending"]:
+            notes.append(f"{len(plan['ending'])} employee(s) have an end date before the month (they will show NA).")
+        if plan["starting"]:
+            notes.append(f"{len(plan['starting'])} employee(s) start during the month.")
+        self.lbl_status.setText(f"Next month ready: {s.year}-{s.month:02d}. " + " ".join(notes) + " Review, then Generate.")
 
     def start_new_roster(self) -> None:
         """Begin another roster from step 1 (import). Asks first when there is an unsaved roster."""
@@ -569,7 +610,7 @@ class MainWindow(QMainWindow):
         self.session.attach_result(res)
         self.refresh_all()
         if res.ok:
-            self.goto(PAGE_ROSTER)
+            self.goto(PAGE_OVERVIEW)  # the analytical summary first; the full roster is one click away
             return
         lines = []
         for d in res.diagnostics:

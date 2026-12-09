@@ -12,11 +12,24 @@ from ..scheduling.calendar_utils import MAX_YEAR, MIN_YEAR, add_months
 from .generate import GenerateRequest, GenerationResult
 
 
+def add_date_month(d: date) -> date:
+    y, m = add_months(d.year, d.month, 1)
+    return date(y, m, 1)
+
+
 def default_policy() -> SchedulingPolicy:
     """App default: roster-date weekend (a Friday S2 shift runs to Saturday 00:30 and that half hour is counted in the
     shift), organisational 11 h rest and a 48 h weekly cap so nobody is planned for extra work. Changeable in Settings."""
     return SchedulingPolicy(weekend_policy=WeekendPolicy.ROSTER_DATE, acknowledge_roster_date_carryover=True,
                             max_weekly_hours=48.0)
+
+
+@dataclass(frozen=True)
+class LeaveOutcome:
+    mode: str  # in-place | regenerated | rejected
+    ok: bool
+    teams: list[str]
+    reasons: list[str]
 
 
 @dataclass
@@ -36,6 +49,10 @@ class Session:
     soft_gap_ack: bool = False
     saved_path: Path | None = None
     unsaved: bool = False
+    dropped_overrides: list = field(default_factory=list)
+    _undo: list = field(default_factory=list)
+    _redo: list = field(default_factory=list)
+    _cache: dict = field(default_factory=dict)
 
     # ---------------------------------------------------------------- input
     def load_import(self, path: Path, inspection: WorkbookInspection, options: ImportOptions,
@@ -97,9 +114,32 @@ class Session:
         return GenerateRequest(list(self.imported.employees), self.year, self.month, self.policy,
                                self.imported.coverage, self.imported.history, self.imported.source_name)
 
-    def attach_result(self, res: GenerationResult) -> None:
+    def attach_result(self, res: GenerationResult, *, keep_overrides: bool = True) -> None:
+        """Adopt a fresh result. Manual overrides of the previous roster (same month) are re-applied when still valid;
+        the ones that no longer pass the hard rules are listed in `dropped_overrides` instead of being lost silently."""
+        from .ops import apply_changes
+        prev = self.result.roster if self.result else None
         self.result = res
+        self.dropped_overrides = []
+        self._undo.clear()
+        self._redo.clear()
+        self._cache.clear()
         if res.roster is not None:
+            if keep_overrides and prev is not None and prev.overrides and (prev.info.year, prev.info.month) == (
+                    res.roster.info.year, res.roster.info.month):
+                cur = res.roster
+                for o in prev.overrides:
+                    if o.employee_id not in cur.codes:
+                        self.dropped_overrides.append(o)
+                        continue
+                    cand, _ = apply_changes(cur, [(o.employee_id, o.week_start, o.shift)], o.reason)
+                    if cand is None:
+                        self.dropped_overrides.append(o)
+                    else:
+                        cur = cand
+                if cur is not res.roster:
+                    from ..scheduling.validator import validate_roster
+                    res.roster, res.report = cur, validate_roster(cur)
             self._gen_for = (self.year, self.month)
             self._gen_policy = self.policy
             self._gen_employees = list(self.imported.employees) if self.imported else None
@@ -127,12 +167,190 @@ class Session:
     def needs_soft_ack(self) -> bool:
         return bool(self.result and self.result.report and self.result.report.soft_gaps and not self.soft_gap_ack)
 
+    def _snapshot(self):
+        imp = self.imported
+        assert self.result is not None
+        return (self.result.roster, self.result.report, self.soft_gap_ack,
+                tuple(imp.employees) if imp else None, imp.coverage if imp else None)
+
+    def _restore(self, snap) -> None:
+        roster, report, _ack, emps, cov = snap
+        self._set(roster, report)
+        if self.imported is not None and emps is not None:
+            self.imported.employees[:] = list(emps)
+            self.imported.coverage = cov
+            self._gen_employees = list(emps)
+
+    def _push_undo(self) -> None:
+        assert self.result is not None
+        self._undo.append(self._snapshot())
+        del self._undo[:-50]
+        self._redo.clear()
+
     def replace_roster(self, roster, report) -> None:
-        """Manual override accepted: swap the canonical roster (still unsaved)."""
+        """A validated change was accepted: keep the previous state for Undo, swap the canonical roster."""
+        assert self.result is not None
+        self._push_undo()
+        self._set(roster, report)
+
+    def _set(self, roster, report) -> None:
         assert self.result is not None
         self.result.roster, self.result.report = roster, report
         self.unsaved = True
         self.soft_gap_ack = False
+        self._cache.clear()
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo)
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._redo)
+
+    def undo(self) -> bool:
+        if not self._undo or self.result is None:
+            return False
+        self._redo.append(self._snapshot())
+        self._restore(self._undo.pop())
+        return True
+
+    def redo(self) -> bool:
+        if not self._redo or self.result is None:
+            return False
+        self._undo.append(self._snapshot())
+        self._restore(self._redo.pop())
+        return True
+
+    def _sync_leave_to_import(self) -> None:
+        """Leave edited on the roster is mirrored into the imported employees so the roster does not become 'stale'."""
+        r = self.roster
+        if r is None or self.imported is None:
+            return
+        by = {e.employee_id: e for e in r.employees}
+        self.imported.employees[:] = [replace(e, leave_dates=by[e.employee_id].leave_dates) if e.employee_id in by else e
+                                      for e in self.imported.employees]
+        self._gen_employees = list(self.imported.employees)
+
+    # ----------------------------------------------------- roster-level operations
+    def apply_leave(self, employee_ids, dates, *, remove: bool = False):
+        """Leave on the roster without regenerating it; returns the validation report (None roster = rejected)."""
+        from .ops import apply_leave
+        assert self.result is not None and self.result.roster is not None
+        cand, rep = apply_leave(self.result.roster, employee_ids, dates, remove=remove)
+        if cand is not None:
+            self.replace_roster(cand, rep)
+            self._sync_leave_to_import()
+        return cand, rep
+
+    def apply_leave_smart(self, employee_ids, dates, *, remove: bool = False) -> LeaveOutcome:
+        """Leave with minimal recalculation: edit the roster in place; if the hard rules refuse that (e.g. a whole week of
+        leave breaks rotation continuity), widen to the affected team only. Nothing is committed unless it validates."""
+        assert self.result is not None and self.result.roster is not None and self.imported is not None
+        ids, days = set(employee_ids), set(dates)
+        cand, rep = self.apply_leave(ids, days, remove=remove)
+        if cand is not None:
+            return LeaveOutcome("in-place", True, [], [])
+        old = list(self.imported.employees)
+        pre = self._snapshot()  # state before the leave is written into the employee list (what Undo returns to)
+        self.imported.employees[:] = [replace(e, leave_dates=(e.leave_dates - days) if remove else (e.leave_dates | days))
+                                      if e.employee_id in ids else e for e in old]
+        out = self.regenerate_affected(ids, pre=pre)
+        ok = out.result.roster is not None and out.result.report is not None and out.result.report.ok
+        if not ok:
+            self.imported.employees[:] = old  # roll the change back; the roster was never replaced
+            why = [i.message for i in (out.result.report.errors if out.result.report else [])][:3]
+            return LeaveOutcome("rejected", False, out.affected_teams, why or [str(out.result.status)])
+        return LeaveOutcome("regenerated", True, out.affected_teams, [])
+
+    def apply_edit(self, *, changes=(), leave_add=None, leave_remove=None, reason: str = ""):
+        """Shift and leave edits from the roster grid, validated together; committed (with Undo) only if valid."""
+        from .ops import apply_edit
+        assert self.result is not None and self.result.roster is not None
+        cand, rep = apply_edit(self.result.roster, changes=changes, leave_add=leave_add, leave_remove=leave_remove,
+                               reason=reason)
+        if cand is not None:
+            self.replace_roster(cand, rep)
+            self._sync_leave_to_import()
+        return cand, rep
+
+    def apply_changes(self, changes, reason: str):
+        from .ops import apply_changes
+        assert self.result is not None and self.result.roster is not None
+        cand, rep = apply_changes(self.result.roster, changes, reason)
+        if cand is not None:
+            self.replace_roster(cand, rep)
+        return cand, rep
+
+    def regenerate_affected(self, employee_ids, pre=None):
+        """Incremental scheduling: only the teams of the given employees are rescheduled; overrides are kept if valid."""
+        from .ops import regenerate_affected
+        assert self.result is not None and self.result.roster is not None and self.imported is not None
+        out = regenerate_affected(self.result.roster, list(self.imported.employees), self.build_request(), employee_ids)
+        if out.result.roster is not None and out.result.report is not None and out.result.report.ok:
+            if pre is not None:
+                self._undo.append(pre)
+                del self._undo[:-50]
+                self._redo.clear()
+                self._set(out.result.roster, out.result.report)
+            else:
+                self.replace_roster(out.result.roster, out.result.report)
+            self._gen_employees = list(self.imported.employees)
+            self.dropped_overrides = out.dropped_overrides
+        return out
+
+    def what_if(self, scenario):
+        """Run a scenario on a copy; the approved roster and imported data are untouched."""
+        from .whatif import run_what_if
+        assert self.result is not None and self.result.roster is not None and self.result.report is not None
+        assert self.imported is not None
+        return run_what_if(self.result.roster, self.result.report, list(self.imported.employees), self.build_request(),
+                           scenario)
+
+    def apply_what_if(self, wr) -> None:
+        """Adopt an explored scenario as the new approved roster (with Undo)."""
+        assert wr.ok and wr.roster is not None and wr.report is not None and self.imported is not None
+        self._push_undo()  # snapshot BEFORE the employee list / coverage change
+        self.imported.employees[:] = wr.employees
+        if wr.coverage is not None:
+            self.imported.coverage = wr.coverage
+        self._set(wr.roster, wr.report)
+        self._gen_employees = list(self.imported.employees)
+
+    def smart_fixes(self):
+        """Cached Smart Fix recommendations for the current roster (cleared by any change)."""
+        from .insights import smart_fix
+        if "fix" not in self._cache and self.roster is not None:
+            self._cache["fix"] = smart_fix(self.roster, baseline=self.result.report if self.result else None)
+        return self._cache.get("fix", [])
+
+    # ------------------------------------------------------------- next month
+    def next_month_plan(self):
+        """One-click carry-forward: history, employees, coverage and policy stay; expired leave is dropped; month +1.
+        Returns what changed so the user can review additions/removals before generating."""
+        from ..domain.policies import RotationHistory
+        from .analytics import next_history
+        if self.imported is None or self.roster is None:
+            raise ValueError("Generate a roster first; the next month continues from it.")
+        r = self.roster
+        y, m = add_months(r.info.year, r.info.month, 1)
+        first = date(y, m, 1)
+        kept, dropped_leave, ending, starting = [], 0, [], []
+        for e in self.imported.employees:
+            fut = frozenset(d for d in e.leave_dates if d >= first)
+            dropped_leave += len(e.leave_dates) - len(fut)
+            if e.end_date and e.end_date < first:
+                ending.append(e.employee_id)
+            if e.start_date and first <= e.start_date < add_date_month(first):
+                starting.append(e.employee_id)
+            kept.append(replace(e, leave_dates=fut))
+        hist = RotationHistory({h.employee_id: h for h in next_history(r)})
+        self.imported = replace(self.imported, employees=kept, history=hist)
+        self.set_month(y, m)
+        self.clear_result()
+        self._gen_employees = None
+        return {"year": y, "month": m, "employees": len(kept), "expired_leave_days_dropped": dropped_leave,
+                "ending": ending, "starting": starting, "history_records": len(hist)}
 
     def mark_saved(self, path: Path) -> None:
         self.saved_path = Path(path)

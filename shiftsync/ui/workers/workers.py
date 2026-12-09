@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import threading
-import traceback
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, Signal
 
 from ...excel.reader import ImportOptions, ImportResult, WorkbookInspection, import_workbook, inspect_workbook
 from ...excel.safety import UnsafeWorkbookError
+from ...services.errors import friendly, log_exception
 from ...services.export import export_roster
 from ...services.generate import GenerateRequest, GenerationResult, generate_roster
 
@@ -43,7 +43,8 @@ class Worker(QObject):
         except UnsafeWorkbookError as exc:
             self.failed.emit(str(exc))
         except Exception as exc:
-            self.failed.emit(f"{type(exc).__name__}: {exc}\n\n{traceback.format_exc(limit=4)}")
+            log_exception(exc)
+            self.failed.emit(friendly(exc))
 
 
 class ImportWorker(Worker):
@@ -85,6 +86,17 @@ class ExportWorker(Worker):
         out = export_roster(*self.args, **self.kw)
         self.emit_progress("Verified by re-opening the file", 1.0)
         return out
+
+
+class CallWorker(Worker):
+    """Runs any callable off the GUI thread (analytics, Smart Fix, what-if, filtered exports...)."""
+
+    def __init__(self, fn, *args, **kw):
+        super().__init__()
+        self.fn, self.args, self.kw = fn, args, kw
+
+    def work(self):
+        return self.fn(*self.args, **self.kw)
 
 
 class Job:

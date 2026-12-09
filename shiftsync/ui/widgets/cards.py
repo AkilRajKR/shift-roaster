@@ -13,9 +13,12 @@ from .. import theme
 
 
 class KpiCard(QFrame):
+    clicked = Signal()  # emitted for a click or Enter/Space when the card has a drill-down
+
     def __init__(self, label: str, parent=None):
         super().__init__(parent)
         self.setObjectName("kpi")
+        self._drill = False
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 10, 14, 10)
         lay.setSpacing(2)
@@ -26,10 +29,29 @@ class KpiCard(QFrame):
         self.caption.setWordWrap(True)
         self.sub = QLabel("")
         self.sub.setObjectName("muted")
+        self.sub.setWordWrap(True)
         lay.addWidget(self.value)
         lay.addWidget(self.caption)
         lay.addWidget(self.sub)
         self.setMinimumWidth(140)
+
+    def set_drill(self, on: bool, hint: str = "") -> None:
+        """Make the card clickable (drill-down to the people / dates behind the number)."""
+        self._drill = on
+        self.setCursor(Qt.CursorShape.PointingHandCursor if on else Qt.CursorShape.ArrowCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus if on else Qt.FocusPolicy.NoFocus)
+        self.setToolTip(hint if on else "")
+
+    def mousePressEvent(self, e) -> None:
+        if self._drill and e.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mousePressEvent(e)
+
+    def keyPressEvent(self, e) -> None:
+        if self._drill and e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit()
+            return
+        super().keyPressEvent(e)
 
     def set_value(self, v, sub: str = "") -> None:
         self.value.setText("N/A" if v is None else str(v))

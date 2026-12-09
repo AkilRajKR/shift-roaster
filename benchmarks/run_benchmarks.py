@@ -19,11 +19,12 @@ from openpyxl import Workbook
 import shiftsync
 from shiftsync.domain.policies import FridayMode, SchedulingPolicy, WeekendPolicy
 from shiftsync.excel.reader import import_workbook
+from shiftsync.services import insights, ops
 from shiftsync.services.export import export_roster
 from shiftsync.services.generate import GenerateRequest, generate_roster
 
 ROOT = Path(__file__).resolve().parent.parent
-TARGET_N, TARGET_S = 1000, 15.0
+TARGET_N, TARGET_S = 1000, 5.0
 
 
 def make_input(path: Path, n: int, team_size: int = 25) -> None:
@@ -68,11 +69,27 @@ def run(n: int, tmp: Path) -> dict:
         t1 = time.perf_counter()
         res = generate_roster(GenerateRequest(imp.employees, 2026, 12, pol, imp.coverage, imp.history, src.name))
         t2 = time.perf_counter()
+        insights.kpis(res.roster, res.report)  # dashboard: KPIs + drill-down rows
+        insights.heatmap(res.roster, "week")
+        insights.fairness(res.roster)
+        ta = time.perf_counter()
+        first = res.roster.employees[0]
+        from datetime import date as _d
+        ops.apply_leave(res.roster, [first.employee_id], [_d(2026, 12, 9)])  # one in-place edit incl. validation
+        tl = time.perf_counter()
+        from dataclasses import replace as _rp
+        emps = [_rp(e, leave_dates=frozenset({_d(2026, 12, 9)})) if e.employee_id == first.employee_id else e
+                for e in imp.employees]
+        ops.regenerate_affected(res.roster, emps, GenerateRequest(imp.employees, 2026, 12, pol, imp.coverage, imp.history,
+                                                                  src.name), [first.employee_id])  # one team only
+        ti = time.perf_counter()
+        t2b = time.perf_counter()
         out = export_roster(res.roster, res.report, tmp / f"out_{n}.xlsx", source_path=src,
                             source_sha256=imp.sha256, allow_overwrite=True, soft_gap_ack=True)
         t3 = time.perf_counter()
-    return dict(n=n, status=str(res.status), strategy=res.roster.solver.strategy, hard=res.report.summary(),
-                imp=t1 - t1 + (t1 - t0), gen=t2 - t1, exp=t3 - t2, total=t3 - t0,
+    gen_end = t2
+    return dict(ana=ta - gen_end, leave=tl - ta, incr=ti - tl,n=n, status=str(res.status), strategy=res.roster.solver.strategy, hard=res.report.summary(),
+                imp=t1 - t1 + (t1 - t0), gen=t2 - t1, exp=t3 - t2b, total=(t3 - t0) - (t2b - t2),
                 rss=mem.peak / 2**20, size=os.path.getsize(out) / 2**20, timings=dict(res.timings))
 
 
@@ -95,10 +112,11 @@ def main() -> None:
              f"openpyxl {openpyxl.__version__}, PySide6 {PySide6.__version__}",
              "- Data: synthetic, teams of 25, STRICT_CALENDAR + Friday ALTERNATE, December 2026, AUTO strategy, no history.",
              "- Peak RSS is the whole process, sampled every 50 ms.", "",
-             "| Employees | Strategy | Import s | Generate+validate s | Export s | Total s | Peak RSS MiB | Output MiB | Result |",
-             "|---:|---|---:|---:|---:|---:|---:|---:|---|"]
+             "Total = import + generate + export (the analytics and edit timings are interactive operations measured separately).",
+             "", "| Employees | Strategy | Import s | Generate+validate s | Dashboard analytics s | One-person leave edit s | Incremental team regenerate s | Export s | Total s | Peak RSS MiB | Output MiB | Result |",
+             "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
     for r in rows:
-        lines.append(f"| {r['n']} | {r['strategy']} | {r['imp']:.2f} | {r['gen']:.2f} | {r['exp']:.2f} | {r['total']:.2f} | "
+        lines.append(f"| {r['n']} | {r['strategy']} | {r['imp']:.2f} | {r['gen']:.2f} | {r['ana']:.2f} | {r['leave']:.2f} | {r['incr']:.2f} | {r['exp']:.2f} | {r['total']:.2f} | "
                      f"{r['rss']:.0f} | {r['size']:.1f} | {r['status']}; {r['hard']} |")
     t = next((r for r in rows if r["n"] == TARGET_N), None)
     lines += ["", "## Target check", ""]

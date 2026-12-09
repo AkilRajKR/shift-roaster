@@ -121,11 +121,11 @@ def test_policy_gate_then_generate_and_dashboard(win, qtbot, template, monkeypat
     generate(win, qtbot)
     r = win.session.roster
     assert r is not None and win.session.result.ok
-    assert win.stack.currentIndex() == 1  # roster page after generating
+    assert win.stack.currentIndex() == 0  # v3: stay on the Overview (summary first); the roster is one click away
     k = win.p_overview.cards
     win.goto(0)
-    assert k["employees"].value.text() == "28" and k["calendar_days"].value.text() == "31"
-    assert k["weekend_days"].value.text() == "8" and k["working_days"].value.text() == "23"
+    assert k["employees"].value.text() == "28"
+    assert "31 days = 23 weekdays + 8 weekend days" in win.p_overview.cal_note.text()  # calendar facts live in the Month tab
     assert k["planned"].value.text() != "N/A"
     assert win.p_roster.btn_export.isEnabled()
 
@@ -158,7 +158,8 @@ def test_month_year_controls_cover_year_boundary_and_leap(win, qtbot):
     win.cb_month.setCurrentIndex(1)
     win.sp_year.setValue(2028)
     assert (win.session.year, win.session.month) == (2028, 2)
-    assert win.p_overview.cards["calendar_days"].value.text() == "29"
+    win.goto(0)
+    assert "29 days" in win.p_overview.cal_note.text() and "leap year" in win.p_overview.cal_note.text()
 
 
 def test_roster_grid_filters_sort_week_view_and_frozen_columns(win, qtbot, template):
@@ -166,6 +167,7 @@ def test_roster_grid_filters_sort_week_view_and_frozen_columns(win, qtbot, templ
     win.session.set_month(2026, 12)
     set_policy(win)
     generate(win, qtbot)
+    win.goto(1)
     pg = win.p_roster
     model, proxy, view = pg.model, pg.proxy, pg.view
     assert model.rowCount() == 28 and model.columnCount() == N_FIXED + 31 + 7  # S1,S2,S3,Work,WO,Other,Hours
@@ -180,15 +182,17 @@ def test_roster_grid_filters_sort_week_view_and_frozen_columns(win, qtbot, templ
     pg.f_team.setCurrentIndex(0)
     pg.f_loc.setCurrentIndex(0)
     pg.search.setText("priya")
-    assert proxy.rowCount() == 1
+    qtbot.waitUntil(lambda: proxy.rowCount() == 1, timeout=2000)  # search is debounced (150 ms)
     pg.search.setText("")
+    qtbot.waitUntil(lambda: proxy.rowCount() == 28, timeout=2000)
     pg.f_shift.setCurrentIndex(pg.f_shift.findData("S2A"))
     assert 0 < proxy.rowCount() < 28
     pg.f_shift.setCurrentIndex(0)
     assert proxy.rowCount() == 28 and "FILTERED" not in pg.note.text()
     pg.search.setText("a")
-    assert "FILTERED" in pg.note.text()
+    qtbot.waitUntil(lambda: "FILTERED" in pg.note.text(), timeout=2000)
     pg.search.setText("")
+    qtbot.waitUntil(lambda: "FILTERED" not in pg.note.text(), timeout=2000)
     # sorting changes row order only, never the calendar column order
     cols_before = [model.headerData(c, Qt.Orientation.Horizontal) for c in range(model.columnCount())]
     pg._toggle_sort(1)
@@ -224,6 +228,7 @@ def test_group_collapse_and_summary_footer(win, qtbot, template):
     win.session.set_month(2026, 12)
     set_policy(win)
     generate(win, qtbot)
+    win.goto(1)
     pg = win.p_roster
     pg.proxy.set_collapsed({("Support", "Chennai"), ("Support", "Bengaluru")})
     assert pg.proxy.rowCount() == 28 - 6
@@ -237,6 +242,7 @@ def test_inspector_and_override_rejection(win, qtbot, template, monkeypatch):
     win.session.set_month(2026, 12)
     set_policy(win)
     generate(win, qtbot)
+    win.goto(1)
     pg = win.p_roster
     pg.view.selectRow(0)
     pg.view.setCurrentIndex(pg.proxy.index(0, 2))
@@ -578,5 +584,6 @@ def test_overview_is_one_screen_with_hours_and_no_page_scroll(win, qtbot, templa
     assert hrs and max(hrs) == 212.75 and all(h % 9.25 == 0 for h in hrs)
     assert ov.team_table.horizontalHeaderItem(last).text() == "Hours"
     # roster inspector and grid carry the same hours
+    win.goto(1)
     model = win.p_roster.model
     assert model.headerData(model.columnCount() - 1, Qt.Orientation.Horizontal) == "Hours"
