@@ -210,3 +210,35 @@ grows with total headcount, only with pool size. Measured numbers: docs/BENCHMAR
   Hours: planned hours = 9.25 h per working day. The Friday-S2 half hour after midnight is INSIDE the 9.25 h (elapsed 15:15 -> 00:30
     = 9 h 15 min), never added on top; leave and non-employed days contribute nothing. One implementation (shift.nominal_hours)
     feeds dashboard, roster grid, inspector, KPIs and the export, so they cannot disagree.
+
+
+14. V3.1 MONTHLY REPORT AND SAVED ROSTERS (services/report.py, serialize.py, history_store.py)
+---------------------------------------------------------------------------------------------
+Single calculation. build_report(roster, validation_report, prev, filter, memo) returns plain tables (Report/Section/Table);
+the report window and the report workbook render the same tables, so they cannot disagree. Nothing is hard-coded: every figure
+comes from the roster cells, the coverage requirements and the validator output. Cross-checks in tests: employee rows equal
+analytics.employee_totals, shift sums equal a direct count of the cells, required/assigned/shortage equal analytics.coverage_rows.
+ - Per-employee facts: one pass over the month gives, per Monday-week, shift-days by shift, WO, LV and hours (shift.nominal_hours,
+   the same 9.25 h source as everywhere else). Whole-month figures are sums of the weeks inside the filter, so the week filter and
+   partial weeks need no special case. Facts are memoised per (employee, cell codes): an edit recomputes only changed people.
+ - Required vs assigned: coverage_rows() weekday rows with a target. When no explicit coverage sheet exists the balanced default
+   target is used and the report says "against the balanced default target". With pooling per team the requirement is per team,
+   so location-level shortages are shown as n/a and the team table carries them; a location filter on such a report shows n/a
+   for shortages instead of inventing a split.
+ - Scheduling exceptions = hard errors + warnings + rotation exceptions (validator) + approved manual overrides. Soft target gaps
+   are listed in Compliance but not counted as exceptions. Compliance groups by validator code: NOT_ELIGIBLE/XO/S2A -> shift
+   restriction, ROTATION_*/WEEK_MIXED/HISTORY_LOCK -> rotation, MAX_WEEKLY_HOURS/MIN_REST/OVERLAP -> working hours,
+   COVERAGE_* -> staffing. Errors are "Hard rule"; everything else is "Soft / advisory".
+ - Rotation continuity (comparison): for each person present in both months, last observed week of the previous month versus
+   first observed week of this one: same Monday-week = continued; next shift in S1->S2->S3 = followed the cycle; same shift in a
+   different week = repeated; anything else = other.
+ - Weekly rotation changes: a person whose shift differs from their previous observed week (for the first week: the history record).
+Saved rosters. serialize.py encodes a roster as JSON with a whitelist registry (Employee, SchedulingPolicy, CoverageRule/Table,
+HistoryRecord/RotationHistory, SolverInfo, Override and the enums); nothing else can be decoded, there is no pickle and no eval.
+str-based enums must be tagged before the plain-string case (otherwise Shift.S1 is stored as "S1" and comes back as a str; a test
+asserts the types). MonthInfo and groups are rebuilt from year/month/employees/policy rather than stored. Each month's file also
+stores the rotation history the next month continues from. A loaded roster is re-validated; if the rules changed since it was
+saved the validator is the authority, not the file. Saves are atomic; replaced files move to archive/.
+Session semantics: save_state is Saved only while the working roster object IS the saved object, so Undo back to it reads Saved.
+Regeneration of the same month pushes the previous roster to Undo and re-applies overrides that still validate.
+Limits: history saves/opens and report builds run on the GUI thread (1,000 employees: 0.1-0.2 s; 10,000: 1-2 s).

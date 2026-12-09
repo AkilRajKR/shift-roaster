@@ -141,8 +141,8 @@ def build_workbook(roster: Roster, report: ValidationReport, *, source_sha256: s
 
 
 # -------------------------------------------------------------------- 1. Roster
-def _roster_sheet(wb: Workbook, roster: Roster, filter_note: str) -> None:
-    s = _Sheet(wb, "Roster", "E2")
+def _roster_sheet(wb: Workbook, roster: Roster, filter_note: str, title: str = "Roster") -> None:
+    s = _Sheet(wb, title, "E2")
     ws = s.ws
     dates = roster.dates
     n_fixed = 4

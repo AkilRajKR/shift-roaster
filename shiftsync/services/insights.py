@@ -369,7 +369,6 @@ def kpis(roster: Roster, report: ValidationReport) -> dict[str, Kpi]:
     unassigned = [e for e in emps if tot[e.employee_id].workdays == 0]
     rows = analytics.coverage_rows(roster)
     under, over = [], []
-    req = got = 0
     for r in rows:
         if r.on_date.weekday() >= 5:
             continue
@@ -377,12 +376,11 @@ def kpis(roster: Roster, report: ValidationReport) -> dict[str, Kpi]:
             t = r.target[i]
             if t is None:
                 continue
-            req += t
-            got += min(t, r.counts[i])
             if r.counts[i] < t:
                 under.append((r.team, r.location, f"{r.on_date:%Y-%m-%d}", s, t, r.counts[i], t - r.counts[i]))
             elif r.counts[i] > t:
                 over.append((r.team, r.location, f"{r.on_date:%Y-%m-%d}", s, t, r.counts[i], r.counts[i] - t))
+    req, got = analytics.coverage_totals(rows)
     hours = [t.hours for t in tot.values()]
     nights = sum(t.s3 for t in tot.values())
     leave_rows = [(e.employee_id, e.name, e.team, e.location, sum(1 for c in roster.codes[e.employee_id] if c == LV))

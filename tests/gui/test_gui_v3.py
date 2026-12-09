@@ -29,15 +29,15 @@ def no_dialogs(monkeypatch):
 
 
 def test_three_action_flow_and_prominent_download(win, qtbot, template, tmp_path, monkeypatch):
-    assert not win.btn_download.isEnabled() and not win.btn_nextmonth.isEnabled()
+    assert not win.btn_export.isVisible() and not win.btn_newroster.isVisible()
     load(win, qtbot, template)  # 1 upload
     win.session.set_month(2026, 12)
     generate(win, qtbot)  # 2 generate
-    assert win.stack.currentIndex() == 0 and win.btn_download.isEnabled()
+    assert win.stack.currentIndex() == 0 and win.btn_export.isEnabled()
     out = tmp_path / "r.xlsx"
     monkeypatch.setattr(win, "_ask_save", lambda *a, **k: (str(out), False))
     monkeypatch.setattr(win, "confirm", lambda *a, **k: True)
-    win.btn_download.click()  # 3 download
+    win.export_acts["roster"].trigger()  # 3 download (Export > Monthly Roster)
     qtbot.waitUntil(lambda: not win.busy, timeout=60000)
     assert out.exists()
 
@@ -57,10 +57,10 @@ def test_import_summary_and_validation_report_are_shown(win, qtbot, template, mo
     load(win, qtbot, template)
     ov = win.p_overview
     imp = win.session.imported
-    assert f"<b>{len(imp.employees)}</b> valid" in ov.summary.text() and "locations" in ov.summary.text()
+    assert f"<b>{len(imp.employees)}</b> valid" in ov.ready_summary.text() and "locations" in ov.ready_summary.text()
     seen = {}
     monkeypatch.setattr(DrillDialog, "exec", lambda self: seen.update(rows=self.table.rowCount(), title=self.windowTitle()))
-    ov.btn_report.click()
+    ov.btn_ready_report.click()
     assert seen["rows"] == len(imp.issues) and "validation" in seen["title"].lower()
 
 
@@ -275,11 +275,17 @@ def test_selective_export_via_filters_and_reports(ready, qtbot, tmp_path, monkey
 def test_next_month_one_action(ready, monkeypatch):
     s = ready.session
     monkeypatch.setattr(ready, "confirm", lambda *a, **k: True)
-    assert ready.btn_nextmonth.isEnabled()
-    ready.btn_nextmonth.click()
-    assert (s.year, s.month) == (2027, 1) and s.roster is None
+    monkeypatch.setattr(ready, "confirm_discard", lambda: True)
+    assert ready.act_next.isEnabled()
+    ready.act_next.trigger()  # New Roster > Generate for Next Month: prepares and generates
+    assert (s.year, s.month) == (2027, 1)
     assert len(s.imported.history) == len(s.imported.employees)
-    assert ready.btn_generate.isEnabled()
+    import time
+    t0 = time.time()
+    while (ready.busy or s.roster is None) and time.time() - t0 < 90:
+        QApplication.processEvents()
+        time.sleep(0.02)
+    assert s.roster is not None and s.roster.info.month == 1 and s.roster_state == "generated"
 
 
 def test_friendly_errors_are_plain_language(tmp_path):

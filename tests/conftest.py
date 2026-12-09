@@ -12,6 +12,12 @@ from shiftsync.domain.policies import FridayMode, SchedulingPolicy, WeekendPolic
 
 
 @pytest.fixture(autouse=True)
+def isolated_history(monkeypatch, tmp_path_factory):
+    """Saved-roster history goes to a throw-away folder, never to the real home directory."""
+    monkeypatch.setenv("SHIFTSYNC_HOME", str(tmp_path_factory.mktemp("shiftsync_home")))
+
+
+@pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     """ShiftSync must work with the network disabled: any attempt to open a socket fails the test."""
     def boom(*a, **k):

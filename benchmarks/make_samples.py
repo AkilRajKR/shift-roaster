@@ -6,7 +6,7 @@ from pathlib import Path
 from shiftsync.domain.policies import FridayMode, SchedulingPolicy, WeekendPolicy
 from shiftsync.excel.reader import import_workbook
 from shiftsync.excel.template import write_template
-from shiftsync.services.export import export_roster
+from shiftsync.services.export import export_monthly, export_roster
 from shiftsync.services.generate import GenerateRequest, generate_roster
 
 OUT = Path(__file__).resolve().parent.parent / "samples"
@@ -25,6 +25,11 @@ def main() -> None:
     r2 = generate_roster(GenerateRequest(imp2.employees, 2027, 1, pol, imp2.coverage, imp2.history, dec.name))
     export_roster(r2.roster, r2.report, OUT / "ShiftSync_Roster_2027-01_continuation.xlsx", source_path=dec,
                   source_sha256=imp2.sha256, allow_overwrite=True, soft_gap_ack=True)
+    # v3.1: the monthly report workbooks (January compares with December)
+    export_monthly("complete", r1.roster, r1.report, OUT / "ShiftSync_Roster_and_Report_2026_12.xlsx", source_path=src,
+                   allow_overwrite=True, soft_gap_ack=True)
+    export_monthly("report", r2.roster, r2.report, OUT / "ShiftSync_Report_2027_01_with_comparison.xlsx", prev=r1.roster,
+                   source_path=dec, allow_overwrite=True)
     print("Dec:", r1.status, r1.report.summary(), "| Jan:", r2.status, r2.report.summary())
 
 

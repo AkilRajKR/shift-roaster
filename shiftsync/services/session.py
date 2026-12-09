@@ -1,4 +1,5 @@
-"""In-memory session state. Nothing here is ever written to disk: closing the app discards it."""
+"""Session state. The working roster lives in memory; saving it to the local history (`HistoryStore`) or exporting it to
+Excel are the only ways it reaches the disk, and both are explicit."""
 
 from __future__ import annotations
 
@@ -6,10 +7,14 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
-from ..domain.policies import SchedulingPolicy, WeekendPolicy
+from ..domain.policies import RotationHistory, SchedulingPolicy, WeekendPolicy
+from ..domain.roster import Roster
 from ..excel.reader import ImportOptions, ImportResult, WorkbookInspection
 from ..scheduling.calendar_utils import MAX_YEAR, MIN_YEAR, add_months
+from ..scheduling.validator import ValidationReport
 from .generate import GenerateRequest, GenerationResult
+from .history_store import HistoryStore, SavedMeta
+from .report import ReportMemo
 
 
 def add_date_month(d: date) -> date:
@@ -30,6 +35,14 @@ class LeaveOutcome:
     ok: bool
     teams: list[str]
     reasons: list[str]
+
+
+class HistoryConflict(Exception):
+    """A different saved roster already exists for this month; the caller must confirm replacing it."""
+
+    def __init__(self, meta: SavedMeta) -> None:
+        super().__init__(f"A saved roster for {meta.label} already exists.")
+        self.meta = meta
 
 
 @dataclass
@@ -53,6 +66,12 @@ class Session:
     _undo: list = field(default_factory=list)
     _redo: list = field(default_factory=list)
     _cache: dict = field(default_factory=dict)
+    store: HistoryStore = field(default_factory=HistoryStore)
+    saved_roster: Roster | None = None  # the Roster object last written to history (identity = "nothing changed since")
+    from_history: bool = False  # the working roster was opened from a saved month
+    prev_roster: Roster | None = None  # last month's roster kept in memory by "Next month"
+    _memo: ReportMemo | None = field(default=None)
+    _prev_cache: dict = field(default_factory=dict)  # (year, month) -> previous roster read from history (not edit-dependent)
 
     # ---------------------------------------------------------------- input
     def load_import(self, path: Path, inspection: WorkbookInspection, options: ImportOptions,
@@ -71,6 +90,8 @@ class Session:
         self.clear_result()
 
     def clear_result(self) -> None:
+        self.from_history = False
+        self.saved_roster = None
         self.result = None
         self._gen_for = None
         self._gen_policy = None
@@ -119,11 +140,21 @@ class Session:
         the ones that no longer pass the hard rules are listed in `dropped_overrides` instead of being lost silently."""
         from .ops import apply_changes
         prev = self.result.roster if self.result else None
+        regen_snapshot = None
+        if (prev is not None and res.roster is not None and self.result is not None and self.result.report is not None
+                and (prev.info.year, prev.info.month) == (res.roster.info.year, res.roster.info.month)):
+            # regenerating the same month: Undo must bring the previous roster (and the inputs it was built from) back
+            regen_snapshot = (prev, self.result.report, False,
+                              tuple(self._gen_employees) if self._gen_employees is not None else prev.employees,
+                              prev.coverage)
         self.result = res
         self.dropped_overrides = []
         self._undo.clear()
         self._redo.clear()
         self._cache.clear()
+        self.from_history = False
+        if regen_snapshot is not None:
+            self._undo.append(regen_snapshot)
         if res.roster is not None:
             if keep_overrides and prev is not None and prev.overrides and (prev.info.year, prev.info.month) == (
                     res.roster.info.year, res.roster.info.month):
@@ -328,13 +359,22 @@ class Session:
     def next_month_plan(self):
         """One-click carry-forward: history, employees, coverage and policy stay; expired leave is dropped; month +1.
         Returns what changed so the user can review additions/removals before generating."""
-        from ..domain.policies import RotationHistory
+        if self.imported is None or self.roster is None:
+            raise ValueError("Generate a roster first; the next month continues from it.")
+        y, m = add_months(self.roster.info.year, self.roster.info.month, 1)
+        return self.plan_month(y, m)
+
+    def plan_month(self, y: int, m: int) -> dict:
+        """Prepare any month from the current roster: the employees are kept, expired leave is dropped and the rotation
+        history continues from the roster of the month before (this session's roster, else the saved one).
+        When no roster exists for the month before, rotation starts fresh and the result says so."""
         from .analytics import next_history
         if self.imported is None or self.roster is None:
             raise ValueError("Generate a roster first; the next month continues from it.")
-        r = self.roster
-        y, m = add_months(r.info.year, r.info.month, 1)
+        cur = self.roster
         first = date(y, m, 1)
+        before = add_months(y, m, -1)
+        src = self.history_source(y, m)
         kept, dropped_leave, ending, starting = [], 0, [], []
         for e in self.imported.employees:
             fut = frozenset(d for d in e.leave_dates if d >= first)
@@ -344,13 +384,142 @@ class Session:
             if e.start_date and first <= e.start_date < add_date_month(first):
                 starting.append(e.employee_id)
             kept.append(replace(e, leave_dates=fut))
-        hist = RotationHistory({h.employee_id: h for h in next_history(r)})
+        if src is not None:
+            hist = RotationHistory({h.employee_id: h for h in next_history(src)})
+            continuity = f"Rotation continues from {src.info.first:%B %Y}."
+        else:
+            hist = RotationHistory()
+            continuity = (f"No roster exists for {date(*before, 1):%B %Y}, so rotation starts fresh "
+                          "(it follows the fixed weekly anchor, so it stays consistent).")
+        if (cur.info.year, cur.info.month) == before:
+            self.prev_roster = cur
         self.imported = replace(self.imported, employees=kept, history=hist)
         self.set_month(y, m)
         self.clear_result()
         self._gen_employees = None
         return {"year": y, "month": m, "employees": len(kept), "expired_leave_days_dropped": dropped_leave,
-                "ending": ending, "starting": starting, "history_records": len(hist)}
+                "ending": ending, "starting": starting, "history_records": len(hist), "continuity": continuity,
+                "continues": src is not None}
+
+    def history_source(self, y: int, m: int) -> Roster | None:
+        """The roster month (y, m) continues from: the working roster if it is the month before, else a saved one."""
+        before = add_months(y, m, -1)
+        cur = self.roster
+        if cur is not None and (cur.info.year, cur.info.month) == before:
+            return cur
+        return self.store.previous(y, m)
+
+    def continuity_hint(self, y: int, m: int) -> str:
+        src = self.history_source(y, m)
+        if src is not None:
+            return f"Rotation will continue from {src.info.first:%B %Y}."
+        return (f"There is no roster for {date(*add_months(y, m, -1), 1):%B %Y}, so rotation starts fresh "
+                "(it follows the fixed weekly anchor).")
+
+    # ------------------------------------------------------------- history / states
+    @property
+    def roster_state(self) -> str:
+        """none | imported | generated | historical  -- what the dashboard adapts to."""
+        if self.roster is not None:
+            return "historical" if self.from_history else "generated"
+        return "imported" if self.imported is not None else "none"
+
+    @property
+    def save_state(self) -> str:
+        """Unsaved (never saved to history) | Saved (identical to the stored record) | Modified (changed since)."""
+        r = self.roster
+        if r is None:
+            return ""
+        s = self.saved_roster
+        if s is None or (s.info.year, s.info.month) != (r.info.year, r.info.month):
+            return "Unsaved"
+        return "Saved" if s is r else "Modified"
+
+    def history_conflict(self) -> SavedMeta | None:
+        """A stored roster for this month that this session did not create or open (replacing it needs confirmation)."""
+        r = self.roster
+        if r is None or not self.store.exists(r.info.year, r.info.month):
+            return None
+        if self.saved_roster is not None and (self.saved_roster.info.year, self.saved_roster.info.month) == (
+                r.info.year, r.info.month):
+            return None
+        for m in self.store.list():
+            if m.key == (r.info.year, r.info.month):
+                return m
+        return None
+
+    def save_to_history(self, *, replace_existing: bool = False) -> SavedMeta:
+        """Write the working roster to the local history. An earlier record of the same month is archived, not lost."""
+        r, rep = self.roster, self.result.report if self.result else None
+        if r is None or rep is None:
+            raise ValueError("There is no roster to save.")
+        c = self.history_conflict()
+        if c is not None and not replace_existing:
+            raise HistoryConflict(c)
+        meta = self.store.save(r, rep)
+        self.saved_roster = r
+        self.unsaved = False
+        self._prev_cache.clear()  # the saved months changed ...
+        for k in [k for k in self._cache if isinstance(k, tuple) and k and k[0] == "report"]:
+            del self._cache[k]  # ... and a report built without a comparison must be rebuilt
+        return meta
+
+    def open_from_history(self, year: int, month: int) -> ValidationReport:
+        """Open a saved month for review, editing and export. The stored roster is re-validated independently."""
+        sr, rep = self.store.load_validated(year, month)
+        r = sr.roster
+        self.path = self.inspection = self.options = None
+        self.imported = ImportResult(employees=list(r.employees), issues=[], coverage=r.coverage, history=r.history,
+                                     policy=r.policy, policy_found=True, meta={}, sha256="", source_name=r.source_name)
+        self.policy = r.policy
+        self.set_month(year, month)
+        self.clear_result()
+        self.result = GenerationResult("OK" if rep.ok else "INVALID", r, rep)
+        self._undo.clear()
+        self._redo.clear()
+        self._cache.clear()
+        self.dropped_overrides = []
+        self._gen_for, self._gen_policy = (year, month), r.policy
+        self._gen_employees = list(r.employees)
+        self.soft_gap_ack = False
+        self.unsaved = False
+        self.saved_roster = r
+        self.from_history = True
+        self._prev_cache.clear()
+        return rep
+
+    def previous_roster(self):
+        """The roster of the month before the working one (this session, else saved history), or None."""
+        r = self.roster
+        if r is None:
+            return None
+        before = add_months(r.info.year, r.info.month, -1)
+        p = self.prev_roster
+        if p is not None and (p.info.year, p.info.month) == before:
+            return p
+        key = (r.info.year, r.info.month)
+        if key not in self._prev_cache:  # reading a saved month is slow for big rosters; it does not change with edits
+            self._prev_cache[key] = self.store.previous(*key)
+        return self._prev_cache[key]
+
+    def monthly_report(self, flt=None):
+        """The Monthly Report for the working roster. Cached until the roster changes; unchanged employees are not
+        recomputed after an edit."""
+        from .report import ReportFilter, build_report
+        r, rep = self.roster, self.result.report if self.result else None
+        if r is None or rep is None:
+            return None
+        flt = flt or ReportFilter()
+        key = ("report", flt)
+        if key not in self._cache:
+            if self._memo is None:
+                self._memo = ReportMemo()
+            if "cov_rows" not in self._cache:
+                from . import analytics
+                self._cache["cov_rows"] = analytics.coverage_rows(r)
+            self._cache[key] = build_report(r, rep, prev=self.previous_roster(), flt=flt, memo=self._memo,
+                                            rows=self._cache["cov_rows"])
+        return self._cache[key]
 
     def mark_saved(self, path: Path) -> None:
         self.saved_path = Path(path)

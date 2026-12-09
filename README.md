@@ -1,11 +1,11 @@
-# ShiftSync 3.0 - Offline Monthly Workforce Scheduler
+# ShiftSync 3.1 - Offline Monthly Workforce Scheduler
 
 A desktop app (Python 3.12+, PySide6) that turns an Excel list of employees into a validated monthly
 shift roster and exports it back to Excel. **Fully offline**: no AI, no network or API calls, no database,
-no login, no hidden caches. The uploaded `.xlsx` is the only input; the exported `.xlsx` is the only output.
+no login. The only thing it keeps between runs is the optional local **Saved rosters** folder (section 2). The uploaded `.xlsx` is the only input; the exported `.xlsx` is the only output.
 Optimisation uses Google OR-Tools CP-SAT running locally.
 
-Version 3.0.0 - rules version 2.0-rules-1. Read alongside:
+Version 3.1.0 - rules version 2.0-rules-1. Read alongside:
 [docs/ALGORITHM_NOTES.txt](docs/ALGORITHM_NOTES.txt) (deep algorithm notes),
 [docs/WORKFLOW.txt](docs/WORKFLOW.txt) (working flow), [docs/BENCHMARKS.md](docs/BENCHMARKS.md),
 [docs/LICENSING_PACKAGING_UAT.md](docs/LICENSING_PACKAGING_UAT.md).
@@ -41,26 +41,59 @@ python benchmarks/run_benchmarks.py        # 100 / 1000 / 5000 / 10000 employees
 
 **Shifts are generated per team** (default pooling is the whole team across its locations; `Team + location pools` is a setting). On the **Overview** dashboard the **Team** filter shows one team's shift for every week of the month, with phone numbers; the head-count chart follows the filter.
 
-**Per-person settings (leave, fixed shift, start/end dates).** Click **Leave & fixed shifts** (top bar or Import page): step 1 choose the team, step 2 choose the employee, step 3 set a fixed shift, start / last working day and planned leave ranges, then *Save this employee*. Regenerate to apply. **New roster** (top bar) starts the next roster from the first step.
+**Per-person settings (leave, fixed shift, start/end dates).** Click **Leave & fixed shifts** (sidebar): step 1 choose the team, step 2 choose the employee, step 3 set a fixed shift, start / last working day and planned leave ranges, then *Save this employee*. Regenerate to apply.
 
-**The three actions: Upload -> Generate -> Download.**
+### The roster lifecycle (3.1): the screen adapts to where you are
+
+| State | What the top bar shows | What the Overview shows |
+|---|---|---|
+| **No roster** | month, **Generate Roster** (disabled) | one big **Choose workbook** button |
+| **Workbook imported** | month, file + employee count, **Change file**, **Generate Roster** | "ready for <month>", import summary, **Validation report** |
+| **Roster generated** | month, file, **Unsaved / Saved / Modified** badge, **New Roster ▾**, **Regenerate**, **View Monthly Report**, **Export ▾** | essential monthly figures, KPI cards, heatmap, Smart Fix, fairness |
+| **Saved roster opened** (from **Saved rosters ▾**) | the same actions; the badge says whether you changed it | the saved month with a banner saying it is a saved roster |
+
+Nothing irrelevant is shown: no upload controls once a roster exists, no Generate button next to Regenerate.
+
+**New Roster ▾** is one compact menu with four different purposes:
+- **Generate for Next Month**: keeps employees, restrictions, policy and the **rotation history of the month on screen**, drops leave that has already passed, moves one month on and generates.
+- **Generate for a Different Month...**: pick any month; the dialog tells you first whether rotation continues from a roster of the month before (this session's or a saved one) or starts fresh.
+- **Generate Using a New Excel File...**: pick a workbook, import it and generate for the selected month.
+- **Regenerate Current Month**: recalculate this month from the current employees, leave and settings. **Approved manual changes that still pass the rules are kept** (any that no longer fit are reported, never lost silently). **Undo** (Ctrl+Z on the Monthly Roster) brings the previous roster back. If the generation fails, the roster on screen stays untouched.
+
+Before any of these replaces the roster on screen and it has changes that are neither saved nor exported, a dialog offers **Save to saved rosters**, **Export Excel...**, **Continue without saving** or **Cancel**. Nothing is overwritten or discarded silently.
+
+**Saved rosters ▾** (top bar, appears once something is saved): one entry per month with employee count and validation status. Opening one re-validates it with the independent validator, then you can review, edit (all edits are rule-checked) and export it like any roster. Each saved month holds the assignments, employees, coverage, approved manual changes (overrides), the rotation history it started from and the rotation history the next month continues from. Exporting a roster (Monthly Roster or Complete) also saves it; **Export ▸ Save to saved rosters** saves without exporting. A different roster already saved for the same month is never replaced without asking, and the replaced file is kept under `archive/` (newest 5 per month).
+- Where: `~/.shiftsync/history/YYYY-MM.json` (set `SHIFTSYNC_HOME` to move it). Plain JSON, no pickle, file mode 0600, written atomically. It **contains employee names, IDs, teams, locations and phone numbers**; it never leaves the computer. Delete the folder at any time to forget everything. A file that cannot be read is listed and left alone.
+- Badge: **Unsaved** (not in Saved rosters), **Saved** (identical to the stored copy; Undo back to it shows Saved again), **Modified** (changed since saved).
+
+**The Monthly Report** is available as soon as a roster exists (nothing to generate separately). The Overview shows only the essentials (working days, assigned / unassigned, coverage, scheduling exceptions, hard-rule violations); **View Monthly Report** opens a maximised, non-modal window with filters (**location, team, shift, week**) and expandable sections:
+1. **Shift-wise**: employees, monthly shift-days, average per day, required vs assigned, shortage, excess, hours; weekly and daily allocation.
+2. **Location-wise**: employees, S1/S2/S3 days, available, on leave, hours; team-wise allocation by location; coverage shortages (requirements are per team when pooling is per team, and the report says so).
+3. **Employee-level**: ID, name, location, team, shifts, working days, hours, night-shift days, leave days, weekly offs, weekly rotation, exceptions; leave list; **rotation history** (before this month / carried to next month).
+4. **Weekly**: per Monday-week: employees on each shift, leave days, hours, rotation changes, shortages; location coverage per week; each person's shift per week. Partial weeks at the month edges are labelled and count only days inside the month.
+5. **Compliance**: hard-rule violations (must be zero in any exportable roster) separated from soft / advisory items (rotation exceptions, soft target gaps, unassigned people, approved manual changes), grouped by category (rule, restriction, rotation, working hours, staffing).
+6. **Comparison with the previous month**: only when that roster exists (in this session or saved): employees, shift-days, night shifts, hours, leave, coverage and rotation continuity (followed the cycle / repeated / other). Otherwise the section is not there.
+The report refreshes by itself after every edit, leave change, Smart Fix, undo or regeneration; per-employee figures are recomputed only for the people whose cells changed.
+
+**Export ▾**: **Monthly Roster** (the 10-sheet roster workbook), **Monthly Analytical Report** (report only; allowed even when the roster has findings, because it documents them) and **Complete Roster and Report** (the roster grid plus the report; same safety rules as a roster export). Files are named `ShiftSync_Roster_2026_12.xlsx`, `ShiftSync_Report_2026_12.xlsx`, `ShiftSync_Roster_and_Report_2026_12.xlsx`. The report workbook has these sheets, and a sheet with nothing to say is not created: **Monthly Summary** (plus the comparison when available), **Employee Roster** (complete only), **Location Analysis**, **Shift Analysis**, **Weekly Analysis**, **Employee Summary**, **Leave Summary** (only if someone has leave), **Coverage and Exceptions** (only if there is something to list) and **Rotation History**. Frozen header rows, filters, readable widths and the same shift colours as the roster. Written to a temp file, re-opened and checked, then moved into place; the app never overwrites its input.
+
+**The three actions: Upload -> Generate -> Export.**
 1. **Upload** - click **Choose workbook** (or drag the `.xlsx` onto the window). Columns are detected automatically. A one-line
    summary appears (records, valid, invalid, duplicates, locations, teams, people with restrictions) and **Validation report**
    lists every finding with row, column, reason and a recommended fix. Nothing is silently dropped.
 2. **Generate** - one click. The default policy (roster-date weekend, 48 h weekly cap, team pools) is applied; Settings (sidebar)
    only matters if you want something different. You stay on the **Overview**: KPIs, heatmap, Smart Fix, fairness.
-3. **Download Excel** - top bar (Ctrl+S). The roster is validated and re-opened for verification before it is kept.
+3. **Export** - top bar (Ctrl+S exports the Monthly Roster). The roster is validated and re-opened for verification before it is kept.
 
 **Overview** (everything on one screen): KPI cards (click a card for the exact people/dates behind the number), tabs **Team shifts**,
 **Coverage heatmap** (week/date x pool x shift; green/yellow/red/blue/grey with text such as `2/3`; click a cell for the
 requirement, assigned, difference, eligible people and recommended fixes), **Smart Fix** (verified, ranked recommendations with
-Apply ticked / Apply all compatible) and **Workload & fairness**. Buttons: **Validation report**, **What-if...**.
+Apply ticked / Apply all compatible) and **Workload & fairness**. Button: **What-if...**.
 
 **Monthly Roster**: select cells (Ctrl/Shift-click, drag), **right-click -> Set week to S1/S2/S3, Mark leave, Remove leave, Copy,
 Paste**; **Edit selected...** (bulk); **Leave...** (search people, dates, impact preview); **Undo/Redo** (Ctrl+Z / Ctrl+Y, 50 steps);
 Ctrl+C / Ctrl+V of S1/S2/S3/LV blocks; **More exports** (filtered employees, workforce summary, coverage report, exceptions).
 Every edit is validated against all hard rules first; a refused edit changes nothing and names the rule.
-**Next month** (top bar): carries employees, policy, restrictions and rotation history forward, drops expired leave, moves the month.
 
 ## 3. Architecture
 
@@ -71,8 +104,10 @@ shiftsync/
                 diagnostics, validator (independent)
   excel/        safety, normalizer, reader, writer, template
   services/     generate, analytics, export, session, ops (bulk edit, leave, incremental regeneration, compare),
-                insights (import summary, heatmap, KPIs/drill-down, Smart Fix, fairness), whatif, errors
-  ui/           theme, icons, main_window, pages/, widgets/, models/, workers/
+                insights (import summary, heatmap, KPIs/drill-down, Smart Fix, fairness), whatif, errors,
+                report (the one monthly-report calculation), serialize + history_store (Saved rosters)
+  excel/        ... report_writer (analytical report workbook; renders the same tables the report window shows)
+  ui/           theme, icons, main_window, pages/, widgets/ (report_dialog, lifecycle_dialogs, ...), models/, workers/
 ```
 
 ```
@@ -121,7 +156,7 @@ blocked until you pick:
 | Availability | leave dates |
 `*` required. Phone numbers are kept as text (`+91 ...` and leading zeros survive) and appear in the roster inspector, the dashboard team view and the exported Employees / Employee Rotation sheets. Example in your layout: `samples/ShiftSync_Input_Team_Phone_Example.xlsx`. Formulas, macros, external links and over-size files are rejected. Use "Download template" for the exact layout.
 
-## 6. Output workbook (10 sheets)
+## 6. Output workbooks (roster: 10 sheets; report: up to 9, see section 2)
 
 Roster, Team Summary, Employee Rotation, Assignment Detail, Shift Timings & Policy, Validation & Exceptions,
 Employees, Rotation History, Coverage, Policy. Strings are forced to text (no formula injection); the file is
@@ -141,7 +176,7 @@ Examples: [samples/](samples/) (`ShiftSync_Roster_2026-12.xlsx`, `ShiftSync_Rost
 
 | Check | Result |
 |---|---|
-| `pytest tests` | **194 passed** (unit, property-based/hypothesis, integration incl. offline test, GUI offscreen) |
+| `pytest tests` | **248 passed** (unit, property-based/hypothesis, integration incl. offline test, GUI offscreen) |
 | `ruff check .` | clean |
 | `mypy shiftsync` | clean (UI modules have a relaxed override in `pyproject.toml`) |
 
@@ -164,6 +199,19 @@ Measured targets: simple generation for 1,000 employees 0.15 s (target < 1 s, **
 dominates (openpyxl cell serialisation); XlsxWriter writes the biggest sheet about 4x faster in a micro-benchmark, so porting
 `excel/writer.py` is the recommended next step. CP-SAT paths (leave, fixed shifts, coverage limits) are bounded by the solver time limit.
 
+**Lifecycle and report timings (3.1, same machine, measured with a throw-away script, one run each, so treat as indicative):**
+
+| Employees | Build report | Rebuild after 1 edit | Save to Saved rosters (file) | Open + re-validate | Export report | Export complete |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 0.01 s | 0.01 s | 0.01 s (0.1 MB) | 0.02 s | 0.13 s | 0.22 s |
+| 1,000 | 0.18 s | 0.12 s | 0.12 s (1.1 MB) | 0.16 s | 1.1 s | 2.1 s |
+| 10,000 | 1.5 s | 0.94 s | 1.2 s (11.4 MB) | 1.95 s | 11.3 s | 22.0 s |
+
+Exports run on a worker thread (the window stays responsive). Building the report, saving and opening a saved roster run on the
+window thread: unnoticeable up to a few thousand employees, a 1-2 second pause at 10,000. Listing the saved months is cached
+(0.2 ms warm). The report is only recomputed per changed employee, but the coverage tables are rebuilt after each edit, which is
+why "rebuild after 1 edit" is not much faster than a full build.
+
 ## 10. Packaging and licensing
 
 `pip install pyinstaller && pyinstaller packaging/shiftsync.spec --noconfirm` (build on the target OS).
@@ -183,11 +231,13 @@ Details and a UAT checklist: docs/LICENSING_PACKAGING_UAT.md.
 4. **Trust (45 s).** A separate validator re-derives every rule from the cells; the exported file is re-opened and re-checked;
    infeasible requests get a plain-language reason instead of a silent bad roster.
 5. **Continuity (30 s).** Open the exported file as next month's input: rotation continues, no double counting.
-6. **Proof and honesty (30 s).** 194 automated tests; 1,000 employees import-to-export in about 6.5 seconds; limits stated up front
+6. **Proof and honesty (30 s).** 248 automated tests; 1,000 employees import-to-export in about 6.5 seconds; limits stated up front
    (organisational rest rules, soft gaps, no Windows build yet).
 7. **Ask (15 s).** Pilot with one team for one month; compare against the manual roster.
 
 ## 12. Change log (regenerated on each major update)
+
+- 3.1.0 - Roster lifecycle and Monthly Report. The dashboard adapts to the state (no roster / imported / generated / saved roster opened) and shows only the controls that apply. **New Roster** menu (Next Month, Different Month, New Excel File, Regenerate Current Month); Regenerate keeps valid approved changes, Undo restores the previous roster, and a failed run leaves the roster on screen. A save / export / continue / cancel dialog protects unsaved or modified rosters. **Saved rosters** (local JSON history, atomic writes, archive of replaced files, never replaced without confirmation) with Unsaved / Saved / Modified badge; saved months re-validate when opened and can be edited and exported. **Monthly Report** (shift, location, employee, weekly, compliance, previous-month comparison) in a maximised window with location / team / shift / week filters, automatic refresh after every change, incremental per-employee recomputation; **Export** menu (roster, analytical report, complete) with month-stamped filenames; report workbook without empty sheets. Fixes found by tests along the way: str-enums were stored as plain strings in saved files (types now round-trip and are asserted), the "ready" page index was swapped with the dashboard. Top-bar Download / Next month / New roster buttons were replaced by the menus above (6 GUI test assertions adapted for those intended changes). 248 tests in total.
 
 - 3.0.0 - Decision-support release. Upload -> Generate -> Download with drag-and-drop, import summary and searchable validation report; Overview with drill-down KPIs, coverage heatmap, Smart Fix (deterministic, validator-verified), workload & fairness and What-if; Monthly Roster with multi-select, right-click quick edit, bulk edit, copy/paste, leave dialog with impact preview, Undo/Redo, filtered and report exports; leave handled in place (or team-only regeneration when the rules require it); manual overrides survive regeneration when still valid; one-click Next month; plain-language errors and a PII-free diagnostic log; Download button in the top bar; export writer ~20% faster (cached cell styles). 40 new tests (194 total). Fixed: style cache must be per workbook.
 

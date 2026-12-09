@@ -59,6 +59,38 @@ class OverviewPage(QWidget):
         el.addStretch(4)
         self.stack.addWidget(empty)
 
+        # ------------------------------------------------ ready page: workbook read, nothing generated yet
+        ready = QWidget()
+        ready.setObjectName("page")
+        rl = QVBoxLayout(ready)
+        rl.setContentsMargins(40, 30, 40, 30)
+        rl.addStretch(2)
+        self.ready_title = QLabel()
+        self.ready_title.setObjectName("h1")
+        self.ready_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.ready_summary = QLabel()
+        self.ready_summary.setTextFormat(Qt.TextFormat.RichText)
+        self.ready_summary.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.ready_summary.setWordWrap(True)
+        self.ready_banner = Banner()
+        self.btn_ready_report = QPushButton("Validation report")
+        self.btn_ready_report.setToolTip("Every import finding with its row, column, reason and the recommended correction")
+        self.btn_ready_report.clicked.connect(self.show_validation_report)
+        self.ready_hint = QLabel("Check the month in the top bar, then press <b>Generate Roster</b>.")
+        self.ready_hint.setTextFormat(Qt.TextFormat.RichText)
+        self.ready_hint.setObjectName("muted")
+        self.ready_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        rl.addWidget(self.ready_title)
+        rl.addSpacing(8)
+        rl.addWidget(self.ready_summary)
+        rl.addSpacing(12)
+        rl.addWidget(self.ready_banner)
+        rl.addWidget(self.btn_ready_report, 0, Qt.AlignmentFlag.AlignHCenter)
+        rl.addSpacing(10)
+        rl.addWidget(self.ready_hint)
+        rl.addStretch(3)
+        self._ready_page = ready  # added to the stack after the dashboard so that index 1 stays the dashboard
+
         # ------------------------------------------------------------------- dashboard
         dash = QWidget()
         dash.setObjectName("page")
@@ -80,16 +112,12 @@ class OverviewPage(QWidget):
         self.summary = QLabel()
         self.summary.setObjectName("muted")
         self.summary.setTextFormat(Qt.TextFormat.RichText)
-        self.btn_report = QPushButton("Validation report")
-        self.btn_report.setToolTip("Every import finding with its row, column, reason and the recommended correction")
-        self.btn_report.clicked.connect(self.show_validation_report)
         self.btn_whatif = QPushButton("What-if...")
         self.btn_whatif.setToolTip("Try extra leave, staffing changes, additions or removals on a copy and compare")
         self.btn_whatif.clicked.connect(self.open_whatif)
         sl = QHBoxLayout()
         sl.addWidget(self.summary, 1)
         sl.addWidget(self.btn_whatif)
-        sl.addWidget(self.btn_report)
         lay.addLayout(sl)
 
         kl = QHBoxLayout()
@@ -182,13 +210,15 @@ class OverviewPage(QWidget):
         self.views.currentChanged.connect(self._view_changed)
         lay.addWidget(self.views, 1)
         self.stack.addWidget(dash)
+        self.stack.addWidget(self._ready_page)
 
     # ------------------------------------------------------------------
     def refresh(self) -> None:
         s = self.win.session
         imp = s.imported
         info = month_info(s.year, s.month)
-        self.stack.setCurrentIndex(0 if imp is None else 1)
+        st = s.roster_state
+        self.stack.setCurrentIndex({"none": 0, "imported": 2, "generated": 1, "historical": 1}[st])
         self._banner()
         c = self.cards
         self.cal_title.setText(f"{info.label} calendar")
@@ -201,14 +231,27 @@ class OverviewPage(QWidget):
         if imp is None:
             return
         sm = insights.import_summary(imp)
-        self.summary.setText(
+        import_line = (
             f"<b>{sm.total_records}</b> records &middot; <b>{sm.valid}</b> valid &middot; <b>{sm.invalid}</b> invalid &middot; "
             f"<b>{sm.duplicates}</b> duplicate &middot; <b>{sm.locations}</b> locations &middot; <b>{sm.teams}</b> teams &middot; "
             f"<b>{sm.restricted}</b> with scheduling restrictions")
-        self.btn_report.setText(f"Validation report ({len(imp.issues)})")
+        self.btn_ready_report.setText(f"Validation report ({len(imp.issues)})")
+        self.ready_title.setText(f"{imp.source_name}  -  ready for {info.label}")
+        self.ready_summary.setText(import_line)
         self.btn_whatif.setEnabled(s.roster is not None and not s.is_stale)
-        self.subtitle.setText(f"{info.label}  |  {imp.source_name} ({len(imp.employees)} employees)")
+        origin = "Saved roster" if s.from_history else imp.source_name
+        self.subtitle.setText(f"{info.label}  |  {origin} ({len(imp.employees)} employees)"
+                              + (f"  |  {s.save_state}" if s.roster is not None else ""))
         r = s.roster
+        if r is not None:  # essential monthly figures, from the same report the "View Monthly Report" window shows
+            rep = s.monthly_report()
+            if rep is not None:
+                d = dict(rep.summary)
+                self.summary.setText(
+                    f"<b>{d['Working days']}</b> working days &middot; <b>{d['Assigned employees']}</b> assigned &middot; "
+                    f"<b>{d['Unassigned employees']}</b> unassigned &middot; coverage <b>{d['Overall staffing coverage'].split(' (')[0]}</b>"
+                    f" &middot; <b>{d['Scheduling exceptions']}</b> scheduling exception(s)"
+                    f" &middot; {rep.hard_count} hard-rule violation(s)")
         c["employees"].set_value(len(imp.employees))
         c["teams"].set_value(len(imp.teams))
         if r is not None:
@@ -366,6 +409,11 @@ class OverviewPage(QWidget):
         elif s.is_stale:
             self.banner.show_message("warn", "The month or policy changed after this roster was generated. "
                                              "The roster is STALE: regenerate before exporting.")
+        elif s.from_history and res and res.roster is not None:
+            rep = res.report
+            self.banner.show_message("info", f"Viewing the saved roster for {res.roster.info.first:%B %Y} "
+                                             f"({s.save_state.lower()}). " + (rep.summary() + "." if rep else "")
+                                     + " Changes are kept only when you use Export > Save to saved rosters.")
         elif res and res.roster is not None and res.report:
             rep = res.report
             msg = f"Independent validation: {rep.summary()}."
@@ -378,6 +426,12 @@ class OverviewPage(QWidget):
             self.banner.show_message("error", "Generation failed: " + "; ".join(d.message for d in res.diagnostics[:2]))
         else:
             self.banner.hide()
+        if s.imported and s.imported.errors:
+            first = "; ".join(f"{i.sheet} row {i.row or '?'} {i.column}: {i.message}" for i in s.imported.errors[:2])
+            self.ready_banner.show_message("error", f"{len(s.imported.errors)} import error(s), scheduling is blocked until "
+                                                    f"the workbook is fixed. First: {first}")
+        else:
+            self.ready_banner.hide()
 
     def _policy_html(self) -> str:
         s = self.win.session

@@ -222,3 +222,59 @@ def export_report(roster: Roster, report: ValidationReport, dest: str | Path, ki
         wb.close()
 
     return _atomic_save(build, Path(dest), verify, allow_overwrite, source_path)
+
+
+# ------------------------------------------------------------ monthly report exports
+EXPORT_KINDS = {"roster": "Monthly Roster", "report": "Monthly Analytical Report",
+                "complete": "Complete Roster and Report"}
+
+
+def report_filename(roster: Roster, kind: str) -> str:
+    """ShiftSync_Roster_2026_12.xlsx | ShiftSync_Report_2026_12.xlsx | ShiftSync_Roster_and_Report_2026_12.xlsx"""
+    stem = {"roster": "Roster", "report": "Report", "complete": "Roster_and_Report"}[kind]
+    return f"ShiftSync_{stem}_{roster.info.year}_{roster.info.month:02d}.xlsx"
+
+
+def export_monthly(kind: str, roster: Roster, report: ValidationReport, dest: str | Path, *, prev: Roster | None = None,
+                   memo=None, source_path: str | Path | None = None, source_sha256: str = "",
+                   allow_overwrite: bool = False, soft_gap_ack: bool = False) -> Path:
+    """The single export entry point behind the Export menu.
+
+    roster   -> the existing roster workbook
+    report   -> analytical report only (no roster grid), allowed even when the roster has findings, because it documents them
+    complete -> Employee Roster grid + all analytical sheets (same safety rules as a roster export)"""
+    if kind == "roster":
+        return export_roster(roster, report, dest, source_path=source_path, source_sha256=source_sha256,
+                             allow_overwrite=allow_overwrite, soft_gap_ack=soft_gap_ack)
+    if kind not in ("report", "complete"):
+        raise ExportRefused(f"Unknown export type: {kind}")
+    if kind == "complete":
+        if not report.ok:
+            raise ExportRefused(f"The roster has {len(report.errors)} hard validation error(s); export is blocked.")
+        if report.soft_gaps and not soft_gap_ack:
+            raise ExportRefused("Staffing targets are not fully met; acknowledge the soft target gaps before exporting.")
+    from ..excel.report_writer import build_report_workbook
+    from .report import build_report
+
+    rep = build_report(roster, report, prev=prev, memo=memo)
+    names: list[str] = []
+
+    def build() -> Workbook:
+        wb = build_report_workbook(roster, rep, include_roster=kind == "complete")
+        names[:] = wb.sheetnames
+        return wb
+
+    def verify(path: Path) -> None:
+        wb = load_workbook(path, read_only=True, data_only=False)
+        try:
+            if wb.sheetnames != names or not names:
+                raise ExportRefused(f"Written workbook has unexpected sheets: {wb.sheetnames}")
+            if kind == "complete":
+                rows = [r for r in wb["Employee Roster"].iter_rows(min_row=2, max_row=1 + len(roster.employees),
+                                                                   values_only=True) if r and r[0] is not None]
+                if len(rows) != len(roster.employees):
+                    raise ExportRefused("Employee Roster sheet does not contain every employee.")
+        finally:
+            wb.close()
+
+    return _atomic_save(build, Path(dest), verify, allow_overwrite, source_path)

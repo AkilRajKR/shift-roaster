@@ -121,6 +121,20 @@ def coverage_rows(roster: Roster) -> list[CoverageRow]:
     return rows
 
 
+def coverage_totals(rows: list[CoverageRow]) -> tuple[int, int]:
+    """(required, covered) shift places over the weekday rows that have a target; covered never exceeds the target."""
+    req = got = 0
+    for r in rows:
+        if r.on_date.weekday() >= 5:
+            continue
+        for i in range(3):
+            t = r.target[i]
+            if t is not None:
+                req += t
+                got += min(t, r.counts[i])
+    return req, got
+
+
 def observed_week_shifts(roster: Roster, employee_id: str) -> dict[date, Shift]:
     """Weekly shift per Monday as visible in the cells (the canonical truth for charts/export)."""
     out: dict[date, Shift] = {}

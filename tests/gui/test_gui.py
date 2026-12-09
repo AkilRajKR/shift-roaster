@@ -42,7 +42,9 @@ def test_startup_state_and_navigation(win, qtbot):
     assert ov.stack.currentIndex() == 0  # empty state: one big "Choose workbook" button
     assert ov.btn_choose.text() == "Choose workbook" and ov.btn_choose.minimumHeight() >= 100
     assert ov.cards["employees"].value.text() == "N/A"  # no fake KPIs before import
-    assert win.btn_choose.text() == "Choose workbook"
+    # v3.1: one control per state - the big button is the only upload control while nothing is loaded
+    assert not win.btn_choose.isVisible() and not win.btn_newroster.isVisible() and not win.btn_export.isVisible()
+    assert win.btn_generate.isVisible() and not win.btn_report.isVisible()
     for gone in ("btn_template", "btn_mapping"):
         assert not hasattr(win, gone) and not hasattr(ov, gone)
 
@@ -62,7 +64,8 @@ def test_import_opens_overview_with_automatic_columns(win, qtbot, template):
     load(win, qtbot, template)
     imp = win.session.imported
     assert imp.can_schedule and len(imp.employees) == 28
-    assert win.stack.currentIndex() == 0 and win.p_overview.stack.currentIndex() == 1  # dashboard, not an import page
+    assert win.stack.currentIndex() == 0 and win.p_overview.stack.currentIndex() == 2  # compact "ready to generate" page
+    assert win.btn_choose.text() == "Change file" and win.btn_choose.isVisible()
     assert win.btn_generate.isEnabled()
     assert win.p_overview.cards["employees"].value.text() == "28"
     assert {e.team for e in imp.employees} == {"Automation", "Development", "Support", "Quality Assurance"}
@@ -75,7 +78,7 @@ def test_choose_workbook_buttons_open_the_file_picker(win, qtbot, template, monk
     win.p_overview.btn_choose.click()  # the big button of the empty state
     qtbot.waitUntil(lambda: win.session.imported is not None and not win.busy, timeout=30000)
     assert asked and len(win.session.imported.employees) == 28
-    win.btn_choose.click()  # the top-bar button can pick another file later
+    win.btn_choose.click()  # "Change file" in the top bar picks another workbook once one is loaded
     qtbot.waitUntil(lambda: not win.busy, timeout=30000)
     assert len(asked) == 2
 
@@ -139,7 +142,7 @@ def test_month_change_marks_stale_and_disables_export(win, qtbot, template):
     win.change_month(1)
     assert (win.session.year, win.session.month) == (2027, 1)
     assert win.session.is_stale and not win.session.can_export
-    assert win.btn_generate.text() == "Regenerate Roster"
+    assert win.btn_regenerate.isVisible() and win.btn_regenerate.isEnabled() and not win.btn_generate.isVisible()
     win.goto(1)
     assert not win.p_roster.btn_export.isEnabled()
     assert "STALE" in win.p_roster.banner.msg.text()
@@ -538,23 +541,19 @@ def test_leave_applied_through_dialog_shows_lv_in_roster(win, qtbot, template):
     assert r.code(eid, date(2026, 12, 8)) == "LV" and r.code(eid, date(2026, 12, 9)) == "LV"
 
 
-def test_new_roster_button_starts_again_from_import(win, qtbot, template):
+def test_new_roster_menu_new_file_generates_a_second_roster(win, qtbot, template, monkeypatch):
+    """New Roster > Generate Using a New Excel File: pick, import and generate; the first roster is offered for saving."""
     load(win, qtbot, template)
     win.session.set_month(2026, 12)
     set_policy(win)
     generate(win, qtbot)
-    win.session.unsaved = False  # saved
-    assert win.session.roster is not None
-    win.btn_new.click()
-    s = win.session
-    assert s.imported is None and s.roster is None and s.path is None
-    assert win.stack.currentIndex() == 0 and win.p_overview.stack.currentIndex() == 0  # back to the big button
-    assert not win.btn_generate.isEnabled() and not win.btn_adjust.isEnabled()
-    assert s.policy.weekend_policy is not None  # policy kept for the next run
-    load(win, qtbot, template)  # and a second roster can be produced straight away
-    set_policy(win)  # (the workbook's own Policy sheet has no weekend choice, so it is set again)
-    generate(win, qtbot)
-    assert win.session.result.ok
+    win.session.unsaved = False  # already saved
+    first = win.session.roster
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(template), "")))
+    win.act_newfile.trigger()
+    qtbot.waitUntil(lambda: not win.busy and win.session.roster is not None and win.session.roster is not first, timeout=90000)
+    assert win.session.result.ok and win.session.roster_state == "generated"
+    assert (win.session.year, win.session.month) == (2026, 12)  # generated for the selected month
 
 
 def test_new_roster_with_unsaved_roster_asks_before_discarding(win, qtbot, template, monkeypatch):
@@ -563,9 +562,12 @@ def test_new_roster_with_unsaved_roster_asks_before_discarding(win, qtbot, templ
     set_policy(win)
     generate(win, qtbot)
     assert win.session.has_unsaved_roster
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(template), "")))
     monkeypatch.setattr(win, "confirm_discard", lambda: False)  # user cancels
-    win.btn_new.click()
-    assert win.session.imported is not None and win.session.roster is not None
+    first = win.session.roster
+    win.act_newfile.trigger()
+    win.act_next.trigger()
+    assert win.session.imported is not None and win.session.roster is first and not win.busy
 
 
 def test_overview_is_one_screen_with_hours_and_no_page_scroll(win, qtbot, template):

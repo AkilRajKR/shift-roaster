@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QProgressBar,
     QPushButton,
@@ -33,12 +34,16 @@ from PySide6.QtWidgets import (
 from .. import __version__
 from ..scheduling.calendar_utils import MAX_YEAR, MIN_YEAR
 from ..services.export import (
+    EXPORT_KINDS,
     ExportRefused,
     default_filename,
     export_diagnostics,
     export_import_errors,
+    export_monthly,
+    report_filename,
 )
-from ..services.session import Session
+from ..services.serialize import SerializeError
+from ..services.session import HistoryConflict, Session
 from . import theme
 from .icons import logo_icon, make_icon
 from .pages.coverage_page import CoveragePage
@@ -46,29 +51,35 @@ from .pages.overview import OverviewPage
 from .pages.roster_page import RosterPage
 from .pages.settings_page import SettingsPage
 from .widgets.adjust_dialog import EmployeeAdjustDialog
+from .widgets.lifecycle_dialogs import MonthPickDialog
 from .widgets.policy_dialog import WeekendPolicyDialog
-from .workers.workers import ExportWorker, GenerateWorker, ImportWorker, Job
+from .widgets.report_dialog import ReportDialog
+from .workers.workers import CallWorker, ExportWorker, GenerateWorker, ImportWorker, Job
 
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December"]
 HELP_HTML = """
 <h2>ShiftSync - quick help</h2>
 <ol>
-<li><b>Choose workbook</b> - opens a file picker; pick the .xlsx with your employees (Team, Employee Name, ID, Location,
-Phone Number). Columns are recognised automatically. The file is read-only and never uploaded.</li>
-<li><b>Select the month</b> in the top bar. Changing it after generating marks the roster stale.</li>
-<li><b>Generate Roster</b> - runs locally. Shifts rotate S1 &rarr; S2 &rarr; S3 each week inside each team. A strict
-independent validator checks every rule first.</li>
-<li><b>Overview</b> shows each team's shifts for the month (use the Team filter) with planned hours.
-<b>Monthly Roster</b> shows the day-by-day grid; <b>Download Excel...</b> saves it.</li>
-<li><b>Leave &amp; fixed shifts</b> - team, then employee, then fixed shift, start/end dates and planned leave.
-<b>New roster</b> starts again from the first step.</li>
+<li><b>Choose workbook</b> - pick the .xlsx with your employees (Team, Employee Name, ID, Location, Phone Number).
+Columns are recognised automatically. The file is read-only and never uploaded.</li>
+<li><b>Select the month</b> in the top bar, then <b>Generate Roster</b>. Shifts rotate S1 &rarr; S2 &rarr; S3 each week inside each
+team; an independent validator checks every rule first.</li>
+<li>Once a roster exists the top bar offers: <b>New Roster</b> (next month, a different month, a new Excel file, or regenerate this
+month), <b>Regenerate</b>, <b>View Monthly Report</b> and <b>Export</b> (roster, analytical report, or both).</li>
+<li><b>Saved rosters</b> (top bar) reopens a month you saved before. Exporting also saves; <b>Export &gt; Save to saved rosters</b>
+saves without exporting. The badge shows Unsaved, Saved or Modified.</li>
+<li><b>Overview</b> shows the month's key figures, team shifts, coverage heatmap, Smart Fix and fairness. <b>Monthly Roster</b>
+is the day-by-day grid: right-click cells to set a shift or leave; Ctrl+Z / Ctrl+Y undo and redo.</li>
+<li><b>Leave &amp; fixed shifts</b> (sidebar) sets a fixed shift, start/end dates or planned leave for a person; then Regenerate.
+Approved manual changes are kept when they still follow the rules.</li>
 </ol>
 <p><b>Timing</b>: S1 09:00-18:15 &middot; S2 15:15-00:30 (+1 day) &middot; S3 00:15-09:30, each 9h15. A Friday S2 includes the
 extra half hour on Saturday (00:00-00:30); hours are counted on the day a shift starts. Weekly hours are capped at 48.</p>
 <p><b>Codes</b>: WO weekly off &middot; LV leave &middot; NA not employed &middot; S2A Friday alternate evening &middot; XO approved
 exception off.</p>
-<p>Everything runs offline in this one process: no AI, no network, no database. Closing the app discards session data.</p>
+<p>Everything runs offline in this one process: no AI, no network. Saved rosters are plain files in a folder on this computer
+(they contain employee names and phone numbers; delete the folder to forget them).</p>
 """
 
 
@@ -83,7 +94,9 @@ class MainWindow(QMainWindow):
         self.theme_mode = theme_mode
         self._job: Job | None = None
         self._job_cb = None
-        self.setWindowTitle("ShiftSync 2.0 - Monthly Roster Scheduler")
+        self.report_dialog: ReportDialog | None = None
+        self._failed = None  # last generation that produced no roster while another roster stayed on screen
+        self.setWindowTitle("ShiftSync - Monthly Roster Scheduler")
         self.setWindowIcon(logo_icon())
         self.resize(1360, 860)
         self.setMinimumSize(1100, 640)
@@ -164,32 +177,58 @@ class MainWindow(QMainWindow):
         self.btn_adjust = QPushButton("Leave && fixed shifts")
         self.btn_adjust.setAccessibleName("Team and employee adjustments: leave, fixed shift, start and end dates")
         self.btn_adjust.setToolTip("Set planned leave, a fixed shift or start/end dates for a person (team first, then employee)")
-        self.btn_new = QPushButton("New roster")
-        self.btn_new.setAccessibleName("Start a new roster from the first step")
-        self.btn_new.setToolTip("Discard the current data and start again from Import")
         self.btn_generate = QPushButton("Generate Roster")
         self.btn_generate.setObjectName("primary")
-        self.btn_download = QPushButton("Download Excel")
-        self.btn_download.setObjectName("primary")
-        self.btn_download.setToolTip("Validate and save the roster as an Excel workbook (Ctrl+S)")
-        self.btn_nextmonth = QPushButton("Next month")
-        self.btn_nextmonth.setToolTip("Carry employees, policy, shift restrictions and rotation history forward to next month")
+        self.btn_choose = QPushButton("Change file")
+        self.btn_choose.setAccessibleName("Change file: import a different employee workbook")
+        self.btn_choose.setToolTip("Import a different employee workbook")
+        self.btn_history = QPushButton("Saved rosters")
+        self.btn_history.setAccessibleName("Saved rosters: open a previously saved month")
+        self.btn_history.setToolTip("Open, review, edit or export a roster you saved earlier")
+        self.history_menu = QMenu(self.btn_history)
+        self.btn_history.setMenu(self.history_menu)
+        self.history_menu.aboutToShow.connect(self._fill_history_menu)
+        self.lbl_badge = QLabel()
+        self.lbl_badge.setAccessibleName("Roster save state")
+        self.btn_newroster = QPushButton("New Roster")
+        self.btn_newroster.setAccessibleName("New Roster: start another scheduling run")
+        self.btn_newroster.setToolTip("Start a new scheduling run: next month, another month, a new Excel file, or regenerate")
+        self.new_menu = QMenu(self.btn_newroster)
+        self.act_next = self.new_menu.addAction("Generate for Next Month", self.next_month)
+        self.act_other = self.new_menu.addAction("Generate for a Different Month…", self.new_roster_other_month)
+        self.act_newfile = self.new_menu.addAction("Generate Using a New Excel File…", self.new_roster_new_file)
+        self.act_regen = self.new_menu.addAction("Regenerate Current Month", self.regenerate)
+        self.btn_newroster.setMenu(self.new_menu)
+        self.btn_regenerate = QPushButton("Regenerate")
+        self.btn_regenerate.setToolTip("Recalculate this month from the current employees and settings; approved manual changes "
+                                       "are kept where they still follow the rules")
+        self.btn_report = QPushButton("View Monthly Report")
+        self.btn_report.setToolTip("Open the full monthly report: shifts, locations, employees, weeks, compliance, comparison")
+        self.btn_export = QPushButton("Export")
+        self.btn_export.setObjectName("primary")
+        self.btn_export.setToolTip("Download the roster, the analytical report, or both as Excel")
+        self.export_menu = QMenu(self.btn_export)
+        self.export_acts = {}
+        for kind, label in EXPORT_KINDS.items():
+            self.export_acts[kind] = self.export_menu.addAction(label, lambda _checked=False, k=kind: self.export_monthly(k))
+        self.export_menu.addSeparator()
+        self.act_save_history = self.export_menu.addAction("Save to saved rosters", self.save_history)
+        self.btn_export.setMenu(self.export_menu)
         self.btn_theme = QPushButton("Dark")
         self.btn_theme.setAccessibleName("Toggle light or dark theme")
         self.btn_help = QPushButton("Help")
         self.btn_help.setAccessibleName("Help")
-        for w in (self.btn_prev, self.cb_month, self.sp_year, self.btn_next):
+        for w in (self.btn_prev, self.cb_month, self.sp_year, self.btn_next, self.btn_history):
             tl.addWidget(w)
         tl.addSpacing(12)
         self.lbl_file.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)  # yields space to the buttons
         tl.addWidget(self.lbl_file, 1)
-        tl.addWidget(self.btn_choose)
-        tl.addWidget(self.btn_adjust)
-        tl.addWidget(self.btn_nextmonth)
-        tl.addWidget(self.btn_generate)
-        tl.addWidget(self.btn_download)
-        # Rarely used actions live at the bottom of the sidebar so the top bar keeps the three main actions readable.
-        for b in (self.btn_settings, self.btn_new, self.btn_theme, self.btn_help):
+        tl.addWidget(self.lbl_badge)
+        for w in (self.btn_choose, self.btn_generate, self.btn_newroster, self.btn_regenerate, self.btn_report,
+                  self.btn_export):
+            tl.addWidget(w)
+        # Rarely used actions live at the bottom of the sidebar so the top bar only shows what the current state needs.
+        for b in (self.btn_settings, self.btn_adjust, self.btn_theme, self.btn_help):
             b.setObjectName("nav")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             sv.insertWidget(sv.count() - 1, b)
@@ -227,13 +266,12 @@ class MainWindow(QMainWindow):
         self.cb_month.activated.connect(lambda _i: self._month_year_edited())
         self.sp_year.valueChanged.connect(lambda _v: self._month_year_edited())
         self.btn_generate.clicked.connect(self.generate)
-        self.btn_download.clicked.connect(self.export_roster)
-        self.btn_nextmonth.clicked.connect(self.next_month)
+        self.btn_regenerate.clicked.connect(self.regenerate)
+        self.btn_report.clicked.connect(self.view_report)
         QShortcut(QKeySequence("Ctrl+S"), self, activated=self.export_roster)
         self.btn_choose.clicked.connect(self.choose_file)
         self.btn_settings.clicked.connect(lambda: self.goto(PAGE_SETTINGS))
         self.btn_adjust.clicked.connect(self.open_adjustments)
-        self.btn_new.clicked.connect(self.start_new_roster)
         self.btn_theme.clicked.connect(self.toggle_theme)
         self.btn_help.clicked.connect(self.show_help)
         QShortcut(QKeySequence("F1"), self, activated=self.show_help)
@@ -246,7 +284,8 @@ class MainWindow(QMainWindow):
 
     def _fix_topbar_widths(self) -> None:
         """Never clip a top-bar button label (size hints depend on the active style sheet)."""
-        for b in (self.btn_choose, self.btn_adjust, self.btn_nextmonth, self.btn_generate, self.btn_download):
+        for b in (self.btn_choose, self.btn_generate, self.btn_newroster, self.btn_regenerate, self.btn_report,
+                  self.btn_export, self.btn_history):
             b.setMinimumWidth(0)
             b.setMinimumWidth(b.sizeHint().width() + 4)
 
@@ -294,25 +333,59 @@ class MainWindow(QMainWindow):
         self.pages[i].refresh()
 
     # ============================================================ refresh
+    BADGE = {"Saved": ("#E3F4E8", "#14501F"), "Unsaved": ("#FFF1D6", "#6B4200"), "Modified": ("#E1ECFB", "#123C73")}
+
     def refresh_all(self) -> None:
+        """Every control follows the session state: nothing irrelevant is shown, nothing relevant is hidden."""
         s = self.session
-        self.lbl_file.setText(
-            (f"{s.path.name if s.path else s.imported.source_name}  |  {len(s.imported.employees)} employees"
-             + (f"  |  {len(s.imported.errors)} errors" if s.imported.errors else "")) if s.imported else "No workbook")
-        self.btn_generate.setEnabled(bool(s.imported and s.imported.can_schedule) and self._job is None)
-        self.btn_adjust.setEnabled(bool(s.imported and s.imported.employees) and self._job is None)
-        self.btn_new.setEnabled(self._job is None)
-        self.btn_download.setEnabled(s.can_export and self._job is None)
-        self.btn_nextmonth.setEnabled(s.roster is not None and not s.is_stale and self._job is None)
-        self.btn_generate.setText("Regenerate Roster" if s.is_stale else "Generate Roster")
+        st = s.roster_state  # none | imported | generated | historical
+        busy = self._job is not None
+        has_roster = st in ("generated", "historical")
+        n = len(s.imported.employees) if s.imported else 0
+        if st == "historical":
+            self.lbl_file.setText(f"Saved roster  |  {n} employees")
+        elif s.imported:
+            self.lbl_file.setText(
+                f"{s.path.name if s.path else s.imported.source_name}  |  {n} employees"
+                + (f"  |  {len(s.imported.errors)} errors" if s.imported.errors else ""))
+        else:
+            self.lbl_file.setText("No workbook")
+        self.btn_choose.setVisible(st == "imported")
+        self.btn_generate.setVisible(st in ("none", "imported"))
+        for w in (self.btn_newroster, self.btn_regenerate, self.btn_report, self.btn_export, self.lbl_badge):
+            w.setVisible(has_roster)
+        self.btn_adjust.setVisible(s.imported is not None)
+        self.btn_history.setVisible(bool(s.store.list()))
+        self.btn_generate.setEnabled(bool(s.imported and s.imported.can_schedule) and not busy)
+        self.btn_adjust.setEnabled(bool(s.imported and s.imported.employees) and not busy)
+        self.btn_newroster.setEnabled(not busy)
+        self.btn_regenerate.setEnabled(bool(s.imported and s.imported.can_schedule) and not busy)
+        self.btn_report.setEnabled(has_roster and not busy)
+        self.btn_export.setEnabled(has_roster and not busy)
+        self.export_acts["roster"].setEnabled(s.can_export)
+        self.export_acts["complete"].setEnabled(s.can_export)
+        self.export_acts["report"].setEnabled(has_roster and not s.is_stale)
+        self.act_save_history.setEnabled(has_roster and s.save_state != "Saved" and not s.is_stale)
+        self.act_next.setEnabled(has_roster and not s.is_stale)
+        if has_roster:
+            state = s.save_state
+            bg, fg = self.BADGE[state]
+            self.lbl_badge.setText(state)
+            self.lbl_badge.setStyleSheet(f"background:{bg}; color:{fg}; border-radius:9px; padding:2px 10px; font-weight:600;")
+            self.lbl_badge.setToolTip({"Saved": "Identical to the copy in Saved rosters",
+                                       "Unsaved": "Not in Saved rosters yet (Export ▸ Save to saved rosters)",
+                                       "Modified": "Changed since it was saved"}[state])
+        self.btn_generate.setText("Generate Roster")
         self._fix_topbar_widths()
         title = f"ShiftSync {__version__}"
-        if s.has_unsaved_roster:
-            title += " - unsaved roster"
+        if has_roster:
+            title += f" - {s.roster.info.first:%B %Y} ({s.save_state.lower()})"
         if s.is_stale:
             title += " (STALE)"
         self.setWindowTitle(title)
         self.pages[self.stack.currentIndex()].refresh()
+        if self.report_dialog is not None and self.report_dialog.isVisible():
+            self.report_dialog.refresh()
 
     def _sync_month_controls(self) -> None:
         self.cb_month.blockSignals(True)
@@ -377,20 +450,54 @@ class MainWindow(QMainWindow):
         QMessageBox.critical(self, title, text)
 
     def confirm_discard(self) -> bool:
-        if not self.session.has_unsaved_roster:
+        """Before anything replaces the roster on screen: offer to keep it. True = it is safe to continue."""
+        s = self.session
+        if not s.has_unsaved_roster:
             return True
+        when = s.roster.info.first.strftime("%B %Y") if s.roster else "this month"
         box = QMessageBox(self)
-        box.setWindowTitle("Unsaved roster")
+        box.setWindowTitle("Keep this roster?")
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setText("The generated roster has not been saved to Excel. Session data are discarded when it is replaced or closed.")
-        save = box.addButton("Download Excel first", QMessageBox.ButtonRole.AcceptRole)
-        disc = box.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
+        box.setText(f"The {when} roster has changes that are not saved or exported.")
+        box.setInformativeText("Save it to Saved rosters (stays on this computer) or export it to Excel first. "
+                               "Otherwise it is discarded when you continue.")
+        save = box.addButton("Save to saved rosters", QMessageBox.ButtonRole.AcceptRole)
+        exp = box.addButton("Export Excel…", QMessageBox.ButtonRole.ActionRole)
+        disc = box.addButton("Continue without saving", QMessageBox.ButtonRole.DestructiveRole)
         box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(save)
         box.exec()
-        if box.clickedButton() is save:
+        clicked = box.clickedButton()
+        if clicked is save:
+            return self.save_history()
+        if clicked is exp:
             self.export_roster()
-            return not self.session.has_unsaved_roster and self._job is None
-        return box.clickedButton() is disc
+            return not s.has_unsaved_roster and self._job is None
+        return clicked is disc
+
+    def save_history(self) -> bool:
+        """Save the working roster to Saved rosters. A different saved roster of the same month needs confirmation
+        (the replaced one stays recoverable in the archive folder)."""
+        s = self.session
+        if s.roster is None:
+            return False
+        try:
+            try:
+                meta = s.save_to_history()
+            except HistoryConflict as c:
+                m = c.meta
+                if not self.confirm("Replace the saved roster?",
+                                    f"A different roster for {m.label} is already saved ({m.employee_count} employees, "
+                                    f"generated {m.generated_at[:10]}).\n\nThe old one is kept in the history archive "
+                                    "folder and can be restored from there.", "Replace"):
+                    return False
+                meta = s.save_to_history(replace_existing=True)
+        except (OSError, ValueError, SerializeError) as exc:
+            self.error("Saving the roster", f"The roster could not be saved to Saved rosters: {exc}")
+            return False
+        self.lbl_status.setText(f"Saved {meta.label} to Saved rosters")
+        self.refresh_all()
+        return True
 
     def closeEvent(self, ev) -> None:
         if self._job is not None:
@@ -495,13 +602,13 @@ class MainWindow(QMainWindow):
         if path:
             self.load_file(path)
 
-    def load_file(self, path: str) -> None:
-        if self.busy or not self.confirm_discard():
+    def load_file(self, path: str, *, confirmed: bool = False, then_generate: bool = False) -> None:
+        if self.busy or not (confirmed or self.confirm_discard()):
             return
         w = ImportWorker(path)
-        self._start_job(w, lambda r: self._import_done(path, r), "Importing workbook...", cancellable=False)
+        self._start_job(w, lambda r: self._import_done(path, r, then_generate), "Importing workbook...", cancellable=False)
 
-    def _import_done(self, path: str, result) -> None:
+    def _import_done(self, path: str, result, then_generate: bool = False) -> None:
         insp, opts, res = result
         self.session.load_import(Path(path), insp, opts, res)
         self.p_settings.load_policy(self.session.policy)
@@ -515,6 +622,8 @@ class MainWindow(QMainWindow):
         if res.policy_found and res.meta.get("generatedfor"):
             self.lbl_status.setText(f"Workbook was generated for {res.meta['generatedfor']}; "
                                     f"selected month is {self.session.year}-{self.session.month:02d} - verify before generating.")
+        elif then_generate and not res.errors and res.can_schedule:
+            self.generate()
 
     # ===================================================== adjustments / restart
     def open_adjustments(self) -> None:
@@ -529,33 +638,120 @@ class MainWindow(QMainWindow):
                                                                     if self.session.roster is not None else ""))
         self.refresh_all()
 
+    # ===================================================== New Roster menu
     def next_month(self) -> None:
-        """One action: carry everything forward and move to the next month, ready to generate."""
+        """New Roster > Generate for Next Month: carry employees and rotation history forward, then generate."""
         s = self.session
         if self.busy or s.roster is None or s.is_stale:
             return
-        if s.has_unsaved_roster and not self.confirm(
-                "Next month", "This month's roster has not been downloaded yet. Moving on keeps your employees and "
-                "rotation history but discards the unsaved roster.\n\nContinue to next month?", "Continue"):
+        if not self.confirm_discard():
             return
         plan = s.next_month_plan()
+        self._after_plan(plan)
+        self.generate()
+
+    def new_roster_other_month(self) -> None:
+        """New Roster > Generate for a Different Month."""
+        s = self.session
+        if self.busy or s.roster is None or s.is_stale:
+            return
+        dlg = MonthPickDialog(self, s, (s.roster.info.year, s.roster.info.month))
+        if not dlg.exec():
+            return
+        y, m = dlg.chosen()
+        if not self.confirm_discard():
+            return
+        plan = s.plan_month(y, m)
+        self._after_plan(plan)
+        self.generate()
+
+    def new_roster_new_file(self) -> None:
+        """New Roster > Generate Using a New Excel File: pick, import, generate for the selected month."""
+        if self.busy:
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "Choose employee workbook", str(Path.home()),
+                                              "Excel workbook (*.xlsx)")
+        if not path or not self.confirm_discard():
+            return
+        self.load_file(path, confirmed=True, then_generate=True)
+
+    def regenerate(self) -> None:
+        """Recalculate the current month. Approved manual changes that still follow the rules are kept; Undo restores."""
+        s = self.session
+        if self.busy or s.imported is None:
+            return
+        if s.has_unsaved_roster and s.roster is not None and not self.confirm(
+                "Regenerate this month",
+                f"Regenerate {s.roster.info.first:%B %Y} from the current employees and settings?\n\n"
+                "Manual changes you approved are kept where they still follow the rules. "
+                "Undo (Ctrl+Z on the Monthly Roster) brings the previous roster back.", "Regenerate"):
+            return
+        self.generate()
+
+    def _after_plan(self, plan: dict) -> None:
+        s = self.session
         self.p_settings.load_policy(s.policy)
         self._sync_month_controls()
         self.refresh_all()
-        notes = [f"{plan['employees']} employees carried forward with rotation history for {plan['history_records']}."]
+        notes = [f"{plan['employees']} employees carried forward. {plan['continuity']}"]
         if plan["expired_leave_days_dropped"]:
             notes.append(f"{plan['expired_leave_days_dropped']} expired leave day(s) were not carried over.")
         if plan["ending"]:
             notes.append(f"{len(plan['ending'])} employee(s) have an end date before the month (they will show NA).")
         if plan["starting"]:
             notes.append(f"{len(plan['starting'])} employee(s) start during the month.")
-        self.lbl_status.setText(f"Next month ready: {s.year}-{s.month:02d}. " + " ".join(notes) + " Review, then Generate.")
+        self.lbl_status.setText(f"Generating {s.year}-{s.month:02d}. " + " ".join(notes))
 
-    def start_new_roster(self) -> None:
-        """Begin another roster from step 1 (import). Asks first when there is an unsaved roster."""
+    # ============================================================ history
+    def _fill_history_menu(self) -> None:
+        s = self.session
+        m = self.history_menu
+        m.clear()
+        items = s.store.list()
+        cur = (s.roster.info.year, s.roster.info.month) if s.roster else None
+        for meta in items:
+            mark = "  (open)" if meta.key == cur else ""
+            a = m.addAction(f"{meta.label}  |  {meta.employee_count} employees  |  {meta.status}{mark}")
+            a.setToolTip(f"Generated {meta.generated_at[:16].replace('T', ' ')}, saved {meta.saved_at[:16].replace('T', ' ')}"
+                         + (f", {meta.overrides} manual change(s)" if meta.overrides else ""))
+            a.triggered.connect(lambda _c=False, y=meta.key[0], mo=meta.key[1]: self.open_history(y, mo))
+        if s.store.problems:
+            a = m.addAction(f"{len(s.store.problems)} saved file(s) could not be read: {', '.join(s.store.problems[:2])}")
+            a.setEnabled(False)
+        m.addSeparator()
+        m.addAction("Open the saved-rosters folder", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(s.store.root))))
+
+    def open_history(self, year: int, month: int) -> None:
+        s = self.session
         if self.busy:
             return
+        if s.roster is not None and (s.roster.info.year, s.roster.info.month) == (year, month) and s.save_state == "Saved":
+            self.goto(PAGE_OVERVIEW)
+            return
         if not self.confirm_discard():
+            return
+        try:
+            rep = s.open_from_history(year, month)
+        except SerializeError as exc:
+            self.error("Saved roster", f"{exc}\n\nThe file was not changed.")
+            return
+        self.p_settings.load_policy(s.policy)
+        self._sync_month_controls()
+        self.goto(PAGE_OVERVIEW)
+        self.refresh_all()
+        extra = "" if rep.ok else f"  It has {len(rep.errors)} hard-rule finding(s) and cannot be exported until fixed."
+        self.lbl_status.setText(f"Opened the saved roster for {s.roster.info.first:%B %Y}. Edits are kept only when you save.{extra}")
+
+    def view_report(self) -> None:
+        if self.session.roster is None:
+            return
+        if self.report_dialog is None:
+            self.report_dialog = ReportDialog(self)
+        self.report_dialog.open_report()
+
+    def start_new_roster(self) -> None:
+        """Back to the very first step (kept for completeness; the New Roster menu is the normal route)."""
+        if self.busy or not self.confirm_discard():
             return
         self.session.start_new()
         self.lbl_status.setText("Ready - choose a workbook to start a new roster")
@@ -587,10 +783,8 @@ class MainWindow(QMainWindow):
             self.goto(PAGE_SETTINGS)
             self.error("Review policy before generating", "\n\n".join(problems))
             return
-        if s.has_unsaved_roster and not self.confirm("Replace roster", "Generating again replaces the unsaved roster. Continue?", "Replace"):
-            return
-        s.clear_result()
-        w = GenerateWorker(s.build_request())
+        self._failed = None
+        w = GenerateWorker(s.build_request())  # the roster on screen is replaced only when the new one is valid
         self._start_job(w, self._generation_done, "Generating roster...")
 
     def _choose_weekend_policy(self) -> bool:
@@ -607,17 +801,31 @@ class MainWindow(QMainWindow):
         return True
 
     def _generation_done(self, res) -> None:
-        self.session.attach_result(res)
+        s = self.session
+        if not res.ok and s.roster is not None:
+            self._failed = res  # keep the roster that is already on screen; explain why the new one was not produced
+            self.refresh_all()
+            self._show_failure(res, kept=True)
+            return
+        s.attach_result(res)
+        self._failed = None
         self.refresh_all()
         if res.ok:
             self.goto(PAGE_OVERVIEW)  # the analytical summary first; the full roster is one click away
+            if s.dropped_overrides:
+                self.lbl_status.setText(f"{len(s.dropped_overrides)} manual change(s) no longer follow the rules and were "
+                                        "not kept; the rest were preserved.")
             return
+        self._show_failure(res, kept=False)
+
+    def _show_failure(self, res, *, kept: bool) -> None:
         lines = []
         for d in res.diagnostics:
             lines.append(f"[{d.severity.value}] {d.message}" + (f"\n    -> {d.hint}" if d.hint else ""))
         if res.report and not res.report.ok:
             lines += [f"[ERROR] {i.message}" for i in res.report.errors[:5]]
-        text = "No roster was published.\n\n" + "\n\n".join(lines[:8])
+        text = ("No new roster was produced. The roster on screen is unchanged.\n\n" if kept else "No roster was published.\n\n") \
+            + "\n\n".join(lines[:8])
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Critical)
         box.setWindowTitle("Roster could not be generated")
@@ -667,14 +875,57 @@ class MainWindow(QMainWindow):
                          overwrite, s.soft_gap_ack, "")
         self._start_job(w, lambda out: self._export_done(out), "Writing Excel workbook...", cancellable=False)
 
-    def _export_done(self, out: Path) -> None:
-        self.session.mark_saved(out)
+    def export_monthly(self, kind: str) -> None:
+        """Export menu: Monthly Roster | Monthly Analytical Report | Complete Roster and Report."""
+        if kind == "roster":
+            self.export_roster()
+            return
+        s = self.session
+        if self.busy:
+            return
+        if s.roster is None or s.result is None or s.result.report is None or s.is_stale:
+            self.error("Export", "There is no up-to-date roster to report on. Generate (or regenerate) first.")
+            return
+        if kind == "complete":
+            if not s.can_export:
+                self.error("Export", "The complete workbook contains the roster, which can only be exported when it passes "
+                                     "validation. Fix the findings first, or export the analytical report alone.")
+                return
+            if s.needs_soft_ack:
+                rep = s.result.report
+                if not self.confirm("Staffing targets not fully met",
+                                    f"{len(rep.soft_gaps)} soft target gap row(s) remain. They are listed in the workbook."
+                                    "\n\nAcknowledge and export?", "Acknowledge and export"):
+                    return
+                s.soft_gap_ack = True
+        chosen = self._ask_save(f"Save {EXPORT_KINDS[kind].lower()}", report_filename(s.roster, kind))
+        if not chosen:
+            return
+        dest, overwrite = chosen
+        w = CallWorker(export_monthly, kind, s.roster, s.result.report, dest, prev=s.previous_roster(),
+                       source_path=s.path, source_sha256=s.imported.sha256 if s.imported else "",
+                       allow_overwrite=overwrite, soft_gap_ack=s.soft_gap_ack)
+        self._start_job(w, lambda out: self._export_done(out, kind), "Writing Excel workbook...", cancellable=False)
+
+    def _export_done(self, out: Path, kind: str = "roster") -> None:
+        s = self.session
+        extra = ""
+        if kind in ("roster", "complete"):
+            s.mark_saved(out)
+            try:  # an exported roster is also kept in Saved rosters (unless that would replace a different one)
+                s.save_to_history()
+                extra = "\n\nAlso added to Saved rosters."
+            except HistoryConflict as c:
+                extra = (f"\n\nNot added to Saved rosters: a different roster for {c.meta.label} is already saved "
+                         "(Export > Save to saved rosters replaces it).")
+            except (OSError, ValueError, SerializeError):
+                extra = "\n\nThe copy in Saved rosters could not be written."
         self.refresh_all()
         self.lbl_status.setText(f"Saved {Path(out).name}")
         box = QMessageBox(self)
-        box.setWindowTitle("Roster saved")
+        box.setWindowTitle("Saved")
         box.setIcon(QMessageBox.Icon.Information)
-        box.setText(f"Saved and verified: {Path(out).name}\n\n{Path(out).parent}")
+        box.setText(f"Saved and verified: {Path(out).name}\n\n{Path(out).parent}{extra}")
         open_btn = box.addButton("Open folder", QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Close)
         box.exec()
@@ -683,13 +934,14 @@ class MainWindow(QMainWindow):
 
     def export_diagnostics(self) -> None:
         s = self.session
-        if s.result is None:
+        res = self._failed or s.result
+        if res is None:
             return
         chosen = self._ask_save("Save diagnostic report", f"ShiftSync_Diagnostics_{s.year}_{s.month:02d}.xlsx")
         if not chosen:
             return
         try:
-            out = export_diagnostics(chosen[0], s.year, s.month, s.result.diagnostics, s.result.report,
+            out = export_diagnostics(chosen[0], s.year, s.month, res.diagnostics, res.report,
                                      source_path=s.path, allow_overwrite=chosen[1])
             self.lbl_status.setText(f"Diagnostic report saved: {out.name} (not a roster)")
         except (ExportRefused, OSError) as exc:

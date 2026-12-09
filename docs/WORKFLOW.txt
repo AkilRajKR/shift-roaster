@@ -1,4 +1,4 @@
-SHIFTSYNC 2.0 - WORKING FLOW
+SHIFTSYNC 3.1 - WORKING FLOW
 ============================
 
 A. USER-LEVEL FLOW (what the person does)
@@ -98,3 +98,36 @@ E. V3.0 ADDITIONS (what the person does now)
  Next month: top bar "Next month" -> review the status message -> Generate.
  Exports: Download Excel (complete); Monthly Roster -> More exports (filtered view, workforce summary, coverage report, exceptions).
  Errors are shown in plain language; a technical log without employee data is kept in ~/.shiftsync/diagnostics.log.
+
+
+
+F. V3.1 ROSTER LIFECYCLE (what the person does now; this replaces the top-bar description in A.3 and E)
+------------------------------------------------------------------------------------------------------
+ The screen follows the session state (Session.roster_state): none -> imported -> generated | historical.
+  none        Overview: one big "Choose workbook". Top bar: month + Generate Roster (disabled).
+  imported    Overview: "ready for <month>", import summary, Validation report. Top bar: Change file, Generate Roster.
+  generated   Top bar: Unsaved/Saved/Modified badge, New Roster v, Regenerate, View Monthly Report, Export v.
+  historical  Same as generated, for a roster opened from "Saved rosters v"; a banner says it is a saved roster.
+ NEW ROSTER menu:  Generate for Next Month | Generate for a Different Month... | Generate Using a New Excel File... |
+                   Regenerate Current Month.
+   - Next month / different month: Session.plan_month(y, m) keeps employees, restrictions and policy, drops leave that has
+     already passed and takes the rotation history from the roster of the month before (the one on screen, else a saved one).
+     No such roster -> rotation starts fresh and the dialog / status line says so. Then Generate runs automatically.
+   - New Excel file: pick file, confirm, import, generate for the month selected in the top bar.
+   - Regenerate: same employees/month; approved manual changes (overrides) are re-applied when they still pass the rules
+     (the rest are reported). The previous roster goes onto the Undo stack. A failed run changes nothing on screen.
+ SAFETY DIALOG (before anything replaces an unsaved/modified roster, and on closing the app):
+   Save to saved rosters | Export Excel... | Continue without saving | Cancel.
+ SAVED ROSTERS (services/history_store.py): ~/.shiftsync/history/YYYY-MM.json (SHIFTSYNC_HOME overrides), atomic write,
+   replaced files archived to archive/ (newest 5 per month), a different roster for the same month needs confirmation,
+   unreadable files are listed and never deleted. Opening re-runs the independent validator. Exporting a roster also saves it.
+ MONTHLY REPORT (services/report.py, ui/widgets/report_dialog.py): built from the roster + validation report, cached in the
+   session until the roster changes; per-employee figures are memoised by (employee, cells) so an edit recomputes only
+   the changed people. The window refreshes itself after every change. Filters: location, team, shift, week.
+ EXPORT menu: Monthly Roster (10 sheets) | Monthly Analytical Report | Complete Roster and Report. Filenames
+   ShiftSync_Roster_YYYY_MM.xlsx, ShiftSync_Report_YYYY_MM.xlsx, ShiftSync_Roster_and_Report_YYYY_MM.xlsx.
+   Report workbook sheets (empty ones are not written): Monthly Summary (+ previous-month comparison if available), Employee
+   Roster (complete only), Location Analysis, Shift Analysis, Weekly Analysis, Employee Summary, Leave Summary,
+   Coverage and Exceptions, Rotation History. Written atomically and re-opened for verification.
+ Threading: exports run on a worker; opening/saving history and building the report run on the GUI thread (about 0.2 s at
+   1,000 employees, 1-2 s at 10,000: see README section 9).
