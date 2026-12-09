@@ -81,3 +81,20 @@ D. SHEETS IN THE EXPORT
   9 Coverage               coverage rules in force
  10 Policy                 full policy snapshot incl. weekend acknowledgement
 
+
+
+E. V3.0 ADDITIONS (what the person does now)
+---------------------------------------------
+ 1. Upload: Choose workbook or drag the .xlsx onto the window. A summary line and "Validation report" appear at once.
+ 2. Generate: one click (defaults pre-applied). Stay on Overview: KPI cards, coverage heatmap, Smart Fix, fairness.
+ 3. Download Excel: top bar or Ctrl+S.
+ Fixing shortages: Overview -> Smart Fix -> tick items -> Apply ticked (or Apply all compatible). Each change is re-validated;
+ items that no longer help or would break a hard rule are skipped and counted.
+ Editing: Monthly Roster -> select cells -> right-click -> Set week to S1/S2/S3 | Mark leave | Remove leave | Copy | Paste.
+ A refused edit shows the exact rule and changes nothing. Ctrl+Z / Ctrl+Y undo and redo (50 steps, in memory only).
+ Leave: "Leave..." dialog (search people, pick dates, Preview impact, Apply). Done in place; if the hard rules refuse that (e.g. a
+ whole week off breaks rotation continuity) only the affected team is rescheduled and the rest of the roster is untouched.
+ What-if: Overview -> What-if... -> choose a scenario -> Run (runs on a copy) -> read the comparison -> Apply to roster (optional).
+ Next month: top bar "Next month" -> review the status message -> Generate.
+ Exports: Download Excel (complete); Monthly Roster -> More exports (filtered view, workforce summary, coverage report, exceptions).
+ Errors are shown in plain language; a technical log without employee data is kept in ~/.shiftsync/diagnostics.log.

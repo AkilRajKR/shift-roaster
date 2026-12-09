@@ -1,11 +1,11 @@
-# ShiftSync 2.0 - Offline Monthly Workforce Scheduler
+# ShiftSync 3.0 - Offline Monthly Workforce Scheduler
 
 A desktop app (Python 3.12+, PySide6) that turns an Excel list of employees into a validated monthly
 shift roster and exports it back to Excel. **Fully offline**: no AI, no network or API calls, no database,
 no login, no hidden caches. The uploaded `.xlsx` is the only input; the exported `.xlsx` is the only output.
 Optimisation uses Google OR-Tools CP-SAT running locally.
 
-Version 2.3.0 - rules version 2.0-rules-1. Read alongside:
+Version 3.0.0 - rules version 2.0-rules-1. Read alongside:
 [docs/ALGORITHM_NOTES.txt](docs/ALGORITHM_NOTES.txt) (deep algorithm notes),
 [docs/WORKFLOW.txt](docs/WORKFLOW.txt) (working flow), [docs/BENCHMARKS.md](docs/BENCHMARKS.md),
 [docs/LICENSING_PACKAGING_UAT.md](docs/LICENSING_PACKAGING_UAT.md).
@@ -43,9 +43,24 @@ python benchmarks/run_benchmarks.py        # 100 / 1000 / 5000 / 10000 employees
 
 **Per-person settings (leave, fixed shift, start/end dates).** Click **Leave & fixed shifts** (top bar or Import page): step 1 choose the team, step 2 choose the employee, step 3 set a fixed shift, start / last working day and planned leave ranges, then *Save this employee*. Regenerate to apply. **New roster** (top bar) starts the next roster from the first step.
 
-Typical session: **Import** page -> download template or open your workbook -> **Settings** (month, weekend
-policy - you must choose) -> **Generate** -> review **Roster** / **Coverage** -> **Export**.
-Next month, open the exported file as the new input; the Rotation History sheet carries everything forward.
+**The three actions: Upload -> Generate -> Download.**
+1. **Upload** - click **Choose workbook** (or drag the `.xlsx` onto the window). Columns are detected automatically. A one-line
+   summary appears (records, valid, invalid, duplicates, locations, teams, people with restrictions) and **Validation report**
+   lists every finding with row, column, reason and a recommended fix. Nothing is silently dropped.
+2. **Generate** - one click. The default policy (roster-date weekend, 48 h weekly cap, team pools) is applied; Settings (sidebar)
+   only matters if you want something different. You stay on the **Overview**: KPIs, heatmap, Smart Fix, fairness.
+3. **Download Excel** - top bar (Ctrl+S). The roster is validated and re-opened for verification before it is kept.
+
+**Overview** (everything on one screen): KPI cards (click a card for the exact people/dates behind the number), tabs **Team shifts**,
+**Coverage heatmap** (week/date x pool x shift; green/yellow/red/blue/grey with text such as `2/3`; click a cell for the
+requirement, assigned, difference, eligible people and recommended fixes), **Smart Fix** (verified, ranked recommendations with
+Apply ticked / Apply all compatible) and **Workload & fairness**. Buttons: **Validation report**, **What-if...**.
+
+**Monthly Roster**: select cells (Ctrl/Shift-click, drag), **right-click -> Set week to S1/S2/S3, Mark leave, Remove leave, Copy,
+Paste**; **Edit selected...** (bulk); **Leave...** (search people, dates, impact preview); **Undo/Redo** (Ctrl+Z / Ctrl+Y, 50 steps);
+Ctrl+C / Ctrl+V of S1/S2/S3/LV blocks; **More exports** (filtered employees, workforce summary, coverage report, exceptions).
+Every edit is validated against all hard rules first; a refused edit changes nothing and names the rule.
+**Next month** (top bar): carries employees, policy, restrictions and rotation history forward, drops expired leave, moves the month.
 
 ## 3. Architecture
 
@@ -55,7 +70,8 @@ shiftsync/
   scheduling/   calendar_utils, builder, allocation, rotation (round robin), optimization (CP-SAT),
                 diagnostics, validator (independent)
   excel/        safety, normalizer, reader, writer, template
-  services/     generate, analytics, export, session
+  services/     generate, analytics, export, session, ops (bulk edit, leave, incremental regeneration, compare),
+                insights (import summary, heatmap, KPIs/drill-down, Smart Fix, fairness), whatif, errors
   ui/           theme, icons, main_window, pages/, widgets/, models/, workers/
 ```
 
@@ -117,7 +133,7 @@ Examples: [samples/](samples/) (`ShiftSync_Roster_2026-12.xlsx`, `ShiftSync_Rost
 - Fairness = even spread of weeks per shift (max-min minimised) over the history in the workbook; not hours, not preferences.
 - Without repeats, flexible rotation cannot keep a fixed 4/3/3 head-count each week with all overflow in one shift; such targets appear as **soft gaps** you must acknowledge. Strict cycle with fixed quotas is proven infeasible and reported as such.
 - 11 h minimum rest and weekly-hour limits are organisational settings, **not legal advice** for any jurisdiction.
-- Export is always the full roster, not the filtered view. CP-SAT results may be `FEASIBLE` (time limit) and are labelled so.
+- **Download Excel** always exports the complete roster; filtered / per-team / report exports are separate items under *More exports* on the Monthly Roster. CP-SAT results may be `FEASIBLE` (time limit) and are labelled so.
 - The benchmark runs report soft target-gap rows (teams of 25 cannot match the default balanced targets every day); they are legal but need acknowledgement before export.
 - Round robin used here ignores coverage ("simple case" only); CP-SAT performance at very large pools was not benchmarked.
 
@@ -125,7 +141,7 @@ Examples: [samples/](samples/) (`ShiftSync_Roster_2026-12.xlsx`, `ShiftSync_Rost
 
 | Check | Result |
 |---|---|
-| `pytest tests` | **154 passed** (unit, property-based/hypothesis, integration incl. offline test, GUI offscreen) |
+| `pytest tests` | **194 passed** (unit, property-based/hypothesis, integration incl. offline test, GUI offscreen) |
 | `ruff check .` | clean |
 | `mypy shiftsync` | clean (UI modules have a relaxed override in `pyproject.toml`) |
 
@@ -134,17 +150,19 @@ weekend policies, history carry-forward without double counting, Excel safety re
 the offline guarantee (sockets blocked; no DB/HTTP/AI libraries imported), and GUI flows with a large grid.
 GUI was also checked visually in light and dark themes through screenshots.
 
-## 9. Performance (details: docs/BENCHMARKS.md; 4 cores, 16 GiB)
+## 9. Performance (details: docs/BENCHMARKS.md and docs/ENHANCEMENT_REPORT_3_0.md; 4 cores, 16 GiB)
 
-| Employees | Import | Generate+validate | Export | Total | Peak RSS |
-|---:|---:|---:|---:|---:|---:|
-| 100 | 0.03 s | 0.01 s | 0.84 s | 0.9 s | 102 MiB |
-| 1,000 | 0.28 s | 0.13 s | 8.5 s | **8.9 s** | 107 MiB |
-| 5,000 | 1.4 s | 0.7 s | 40 s | 42 s | 125 MiB |
-| 10,000 | 3.1 s | 1.3 s | 82 s | 86 s | 147 MiB |
+| Employees | Import | Generate+validate | Dashboard analytics | Export | Total (import+generate+export) | Peak RSS |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 0.03 s | 0.01 s | 0.01 s | 0.73 s | 0.77 s | 117 MiB |
+| 1,000 | 0.27 s | 0.15 s | 0.11 s | 6.05 s | **6.47 s** | 121 MiB |
+| 5,000 | 1.33 s | 0.65 s | 0.49 s | 32.3 s | 34.3 s | 137 MiB |
+| 10,000 | 2.82 s | 1.28 s | 0.88 s | 64.1 s | **68.2 s** | 160 MiB |
 
-Target "1,000 employees import-to-export < 15 s": **met** (round robin path). Export dominates (cell-by-cell write plus
-verification); it scales linearly and is the first thing to optimise for 10k+. CP-SAT paths are slower and bounded by the time limit.
+Measured targets: simple generation for 1,000 employees 0.15 s (target < 1 s, **met**); dashboard filter 9-39 ms and employee search
+17-23 ms (target < 200 ms, **met**). **Not met:** 1,000 employees end-to-end < 5 s (6.5 s) and 10,000 < 30 s (68 s). Excel export
+dominates (openpyxl cell serialisation); XlsxWriter writes the biggest sheet about 4x faster in a micro-benchmark, so porting
+`excel/writer.py` is the recommended next step. CP-SAT paths (leave, fixed shifts, coverage limits) are bounded by the solver time limit.
 
 ## 10. Packaging and licensing
 
@@ -165,11 +183,13 @@ Details and a UAT checklist: docs/LICENSING_PACKAGING_UAT.md.
 4. **Trust (45 s).** A separate validator re-derives every rule from the cells; the exported file is re-opened and re-checked;
    infeasible requests get a plain-language reason instead of a silent bad roster.
 5. **Continuity (30 s).** Open the exported file as next month's input: rotation continues, no double counting.
-6. **Proof and honesty (30 s).** 154 automated tests; 1,000 employees in under 9 seconds; limits stated up front
+6. **Proof and honesty (30 s).** 194 automated tests; 1,000 employees import-to-export in about 6.5 seconds; limits stated up front
    (organisational rest rules, soft gaps, no Windows build yet).
 7. **Ask (15 s).** Pilot with one team for one month; compare against the manual roster.
 
 ## 12. Change log (regenerated on each major update)
+
+- 3.0.0 - Decision-support release. Upload -> Generate -> Download with drag-and-drop, import summary and searchable validation report; Overview with drill-down KPIs, coverage heatmap, Smart Fix (deterministic, validator-verified), workload & fairness and What-if; Monthly Roster with multi-select, right-click quick edit, bulk edit, copy/paste, leave dialog with impact preview, Undo/Redo, filtered and report exports; leave handled in place (or team-only regeneration when the rules require it); manual overrides survive regeneration when still valid; one-click Next month; plain-language errors and a PII-free diagnostic log; Download button in the top bar; export writer ~20% faster (cached cell styles). 40 new tests (194 total). Fixed: style cache must be per workbook.
 
 - 2.3.0 - Two-screen UI: only **Overview** and **Monthly Roster** in the navigation (Settings and Coverage reached by button). Overview fills the window with no vertical scrolling; import is one big **Choose workbook** button that opens the file dialog (template download, column mapping and validation-result panel removed from the main UI). Planned **Hours** per person (9.25 h/day plus the 0.5 h Saturday tail of Friday S2) in the dashboard, roster grid, inspector and export. Default weekend policy ROSTER_DATE with a 48 h weekly cap. 4 new tests (154 total).
 - 2.2.0 - Per-person settings behind a button: **Leave & fixed shifts** opens Team, then Employee, then that person's fixed shift, start/end dates and planned leave dates (leave is shown as LV and never scheduled; changing anything marks the roster stale so it must be regenerated). **New roster** starts again from step 1 (asks first if the roster is unsaved; month and policy are kept). Column mapping is hidden by default (columns are auto-detected) and is shown by the **Column mapping...** button, or automatically when an import has errors. The exported Employees sheet now carries a Leave Dates column so leave round-trips. 10 new tests (150 total).

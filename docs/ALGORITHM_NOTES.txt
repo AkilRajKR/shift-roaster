@@ -186,3 +186,27 @@ grows with total headcount, only with pool size. Measured numbers: docs/BENCHMAR
   that 9.25 h (reported separately as sat_tail), so nobody is planned beyond shift length: no extra work.
   Totals: shift.nominal_hours / saturday_tail_hours -> analytics.employee_totals(hours, sat_tail).
   The 48 h weekly cap (H6) is checked by the independent validator against these hours.
+
+
+13. V3.0 DECISION-SUPPORT LAYER (services/ops.py, insights.py, whatif.py)
+  All of it sits ABOVE the unchanged engine; the validator stays independent and remains the only authority on hard rules.
+  Edits: apply_changes / apply_leave / apply_edit rebuild the affected employees' day codes from week shifts (builder.build_codes)
+    and validate the whole roster once. A candidate with any hard error is discarded (all-or-nothing).
+  Incremental scheduling: regenerate_affected() re-runs the engine for the TEAMS containing affected employees only (a team is
+    the safe unit: neither pooling mode borrows across teams), keeps every other employee's cells byte-for-byte, then re-applies
+    earlier manual overrides one by one (dropped ones are reported) and validates the merged roster.
+  Smart Fix: for each (pool, week, shift) with a soft shortage, candidates are same-pool people eligible for that shift whose
+    current shift is above its own target that week. Each is verified with apply_changes; it is kept only if there are zero hard
+    errors AND total shortage units strictly drop. Ranking keys, in order: resulting shortage units, fewest weeks already on the
+    target shift (history included), lowest planned hours, employee id (deterministic tie-break). No scores are displayed.
+  Coverage heatmap: per pool x shift x (week | date). required = explicit rule or balanced_counts(available); None => grey
+    ("cannot be evaluated"). red = hard min/max violated or shortage > minor_gap; yellow = 1..minor_gap short; blue = above
+    required + excess_margin; green otherwise. Thresholds are user-adjustable; defaults 1 and 0.
+  Fairness: peers = people without fixed shift / restrictions / leave / part-month dates; they are compared on hours, night (S3)
+    weeks including history, and longest consecutive run; restricted people are explained, not flagged.
+  What-if: the scenario is applied to COPIES of employees/coverage and run through regenerate_affected (or apply_changes for a
+    temporary shift change); compare_rosters reports new/resolved shortages, changed cells, hours and error counts. The approved
+    roster changes only on an explicit apply, which is one Undo step.
+  Hours: planned hours = 9.25 h per working day. The Friday-S2 half hour after midnight is INSIDE the 9.25 h (elapsed 15:15 -> 00:30
+    = 9 h 15 min), never added on top; leave and non-employed days contribute nothing. One implementation (shift.nominal_hours)
+    feeds dashboard, roster grid, inspector, KPIs and the export, so they cannot disagree.

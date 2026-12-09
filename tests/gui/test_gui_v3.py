@@ -300,6 +300,7 @@ def test_friendly_errors_are_plain_language(tmp_path):
 
 def test_whatif_dialog_runs_on_copy_and_applies_only_on_request(ready, qtbot, monkeypatch):
     from PySide6.QtCore import QDate
+
     from shiftsync.ui.widgets.ops_dialogs import WhatIfDialog
     s = ready.session
     before = s.roster
