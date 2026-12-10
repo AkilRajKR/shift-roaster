@@ -35,6 +35,12 @@ class KpiCard(QFrame):
         lay.addWidget(self.sub)
         self.setMinimumWidth(140)
 
+    def set_tone(self, tone: str) -> None:
+        """Colour of the left accent (teal, indigo, amber, coral, emerald); styled by the theme."""
+        self.setProperty("tone", tone)
+        self.style().unpolish(self)
+        self.style().polish(self)
+
     def set_drill(self, on: bool, hint: str = "") -> None:
         """Make the card clickable (drill-down to the people / dates behind the number)."""
         self._drill = on

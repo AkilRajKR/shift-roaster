@@ -51,9 +51,9 @@ def test_startup_state_and_navigation(win, qtbot):
 
 def test_theme_toggle_applies_to_app_and_widgets(win, qtbot):
     win.apply_theme("light")
-    assert theme.tokens().name == "light" and "#E8EEF7" in win.app.styleSheet()
+    assert theme.tokens().name == "light" and theme.LIGHT.bg in win.app.styleSheet() and theme.LIGHT.accent in win.app.styleSheet()
     win.toggle_theme()
-    assert theme.tokens().name == "dark" and "#0E1522" in win.app.styleSheet()
+    assert theme.tokens().name == "dark" and theme.DARK.bg in win.app.styleSheet() and theme.LIGHT.bg not in win.app.styleSheet()
     assert win.btn_theme.text() == "Light"
     assert callable(win.show_help)
     win.toggle_theme()
@@ -589,3 +589,25 @@ def test_overview_is_one_screen_with_hours_and_no_page_scroll(win, qtbot, templa
     win.goto(1)
     model = win.p_roster.model
     assert model.headerData(model.columnCount() - 1, Qt.Orientation.Horizontal) == "Hours"
+
+
+def test_button_roles_have_distinct_styles_in_both_themes():
+    """Every colour role has hover/pressed/disabled rules and the KPI tones map to real colours (design refresh 3.1.1)."""
+    for t in (theme.LIGHT, theme.DARK):
+        css = theme.qss(t)
+        for role in ("primary", "secondary", "info", "success", "warn", "danger"):
+            assert f"QPushButton#{role}:hover" in css and f"QPushButton#{role}:pressed" in css
+            assert f"QPushButton#{role}:disabled" in css
+        for tone in theme.KPI_TONES:
+            assert f'QFrame#kpi[tone="{tone}"]' in css
+        solids = {r.solid for r in (theme._ROLES_DARK if t.name == "dark" else theme._ROLES_LIGHT).values()}
+        assert len(solids) == 5  # five different colours, not one accent everywhere
+
+
+def test_roster_legend_uses_grid_colours(win, qtbot, template):
+    load(win, qtbot, template)
+    chips = win.p_roster._legend_chips
+    assert [c for _, c in chips] == ["S1", "S2", "S3", "WO", "LV"]
+    win.p_roster._paint_legend()
+    bg, _fg = theme.tokens().cells["S2"]
+    assert bg in chips[1][0].styleSheet()

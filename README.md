@@ -5,7 +5,7 @@ shift roster and exports it back to Excel. **Fully offline**: no AI, no network 
 no login. The only thing it keeps between runs is the optional local **Saved rosters** folder (section 2). The uploaded `.xlsx` is the only input; the exported `.xlsx` is the only output.
 Optimisation uses Google OR-Tools CP-SAT running locally.
 
-Version 3.1.0 - rules version 2.0-rules-1. Read alongside:
+Version 3.1.1 - rules version 2.0-rules-1. Read alongside:
 [docs/ALGORITHM_NOTES.txt](docs/ALGORITHM_NOTES.txt) (deep algorithm notes),
 [docs/WORKFLOW.txt](docs/WORKFLOW.txt) (working flow), [docs/BENCHMARKS.md](docs/BENCHMARKS.md),
 [docs/LICENSING_PACKAGING_UAT.md](docs/LICENSING_PACKAGING_UAT.md).
@@ -236,6 +236,8 @@ Details and a UAT checklist: docs/LICENSING_PACKAGING_UAT.md.
 7. **Ask (15 s).** Pilot with one team for one month; compare against the manual roster.
 
 ## 12. Change log (regenerated on each major update)
+
+- 3.1.1 - Visual refresh (no scheduling or data changes). New light theme (mist-blue page gradient, ink-teal sidebar with an amber active marker, white surfaces) and matching dark theme. **Colour roles for buttons**, each with hover, pressed, focus and disabled shades: teal = primary / secondary (Generate Roster, New Roster, Change file, Edit selected), indigo = information (View Monthly Report, What-if, Coverage details), emerald = finish (Export, Download Excel), amber = caution (Regenerate, Leave), coral = problems (Diagnostics). Soft tints fill with the solid colour on hover. KPI cards carry a coloured left accent by meaning; Saved / Unsaved / Modified badge uses emerald / amber / indigo; a 3 px **shift arc** (S1 sky, S2 amber, S3 violet) under the top bar; table headers, tabs, menus, checkboxes, scrollbars and the progress bar restyled. Monthly Roster gains a colour legend (S1 General, S2 Evening, S3 Night, Weekly off, Leave) that uses the grid's own cell colours. Colours live in `shiftsync/ui/theme.py` (`Role`, `roles()`, `Tokens.arc`).
 
 - 3.1.0 - Roster lifecycle and Monthly Report. The dashboard adapts to the state (no roster / imported / generated / saved roster opened) and shows only the controls that apply. **New Roster** menu (Next Month, Different Month, New Excel File, Regenerate Current Month); Regenerate keeps valid approved changes, Undo restores the previous roster, and a failed run leaves the roster on screen. A save / export / continue / cancel dialog protects unsaved or modified rosters. **Saved rosters** (local JSON history, atomic writes, archive of replaced files, never replaced without confirmation) with Unsaved / Saved / Modified badge; saved months re-validate when opened and can be edited and exported. **Monthly Report** (shift, location, employee, weekly, compliance, previous-month comparison) in a maximised window with location / team / shift / week filters, automatic refresh after every change, incremental per-employee recomputation; **Export** menu (roster, analytical report, complete) with month-stamped filenames; report workbook without empty sheets. Fixes found by tests along the way: str-enums were stored as plain strings in saved files (types now round-trip and are asserted), the "ready" page index was swapped with the dashboard. Top-bar Download / Next month / New roster buttons were replaced by the menus above (6 GUI test assertions adapted for those intended changes). 248 tests in total.
 

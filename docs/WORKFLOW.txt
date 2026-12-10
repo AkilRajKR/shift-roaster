@@ -1,4 +1,4 @@
-SHIFTSYNC 3.1 - WORKING FLOW
+SHIFTSYNC 3.1.1 - WORKING FLOW
 ============================
 
 A. USER-LEVEL FLOW (what the person does)
@@ -131,3 +131,17 @@ F. V3.1 ROSTER LIFECYCLE (what the person does now; this replaces the top-bar de
    Coverage and Exceptions, Rotation History. Written atomically and re-opened for verification.
  Threading: exports run on a worker; opening/saving history and building the report run on the GUI thread (about 0.2 s at
    1,000 employees, 1-2 s at 10,000: see README section 9).
+
+G. V3.1.1 VISUAL REFRESH (no behaviour change)
+----------------------------------------------
+ Buttons are coloured by meaning (objectName -> role in ui/theme.py, each with hover / pressed / focus / disabled shades):
+   primary    teal, filled         Generate Roster, Choose workbook
+   secondary  teal tint            New Roster, Change file, Edit selected, Validation report
+   info       indigo tint          View Monthly Report, What-if, Coverage details
+   success    emerald, filled      Export, Download Excel (the finishing action)
+   warn       amber tint           Regenerate, Leave
+   danger     coral tint           Diagnostics
+ Tinted buttons fill with the solid colour on hover. KPI cards have a left accent by meaning (tone property). The Saved /
+ Unsaved / Modified badge is emerald / amber / indigo. A 3 px gradient under the top bar is the shift arc (S1, S2, S3 colours).
+ Monthly Roster shows a legend (S1 General, S2 Evening, S3 Night, Weekly off, Leave) in the grid's own colours.
+ Light and dark share the same roles; all colours are defined once in theme.py.

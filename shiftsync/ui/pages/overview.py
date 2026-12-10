@@ -74,6 +74,7 @@ class OverviewPage(QWidget):
         self.ready_summary.setWordWrap(True)
         self.ready_banner = Banner()
         self.btn_ready_report = QPushButton("Validation report")
+        self.btn_ready_report.setObjectName("secondary")
         self.btn_ready_report.setToolTip("Every import finding with its row, column, reason and the recommended correction")
         self.btn_ready_report.clicked.connect(self.show_validation_report)
         self.ready_hint = QLabel("Check the month in the top bar, then press <b>Generate Roster</b>.")
@@ -113,6 +114,7 @@ class OverviewPage(QWidget):
         self.summary.setObjectName("muted")
         self.summary.setTextFormat(Qt.TextFormat.RichText)
         self.btn_whatif = QPushButton("What-if...")
+        self.btn_whatif.setObjectName("info")
         self.btn_whatif.setToolTip("Try extra leave, staffing changes, additions or removals on a copy and compare")
         self.btn_whatif.clicked.connect(self.open_whatif)
         sl = QHBoxLayout()
@@ -126,10 +128,13 @@ class OverviewPage(QWidget):
         # key, caption, drill-down KPI key (None = not drillable)
         self._drill = {"employees": "employees", "leave": "leave", "unassigned": "unassigned", "coverage": "under",
                        "under": "under", "violations": "violations", "hours": None, "planned": None, "teams": "employees"}
+        self._tone = {"employees": "teal", "teams": "indigo", "leave": "amber", "unassigned": "coral",
+                      "coverage": "emerald", "under": "coral", "violations": "amber", "planned": "indigo", "hours": "teal"}
         for k, lab in (("employees", "Employees"), ("teams", "Teams"), ("leave", "On leave"),
                        ("unassigned", "Unassigned"), ("coverage", "Target coverage"), ("under", "Understaffed shifts"),
                        ("violations", "Policy findings"), ("planned", "Planned shifts"), ("hours", "Planned hours")):
             c = KpiCard(lab)
+            c.set_tone(self._tone[k])
             c.setMinimumWidth(96)
             self.cards[k] = c
             kl.addWidget(c, 1)

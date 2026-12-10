@@ -31,6 +31,7 @@ from ...domain.shift import SHIFT_DEFS, WORK_CODES, Shift, get_tz, interval_for
 from ...services import analytics, ops
 from ...services.export import export_report, export_selection
 from ...services.generate import apply_override
+from .. import theme
 from ..models.roster_model import N_FIXED, RosterFilterProxy, RosterTableModel, SummaryModel
 from ..widgets.cards import Banner
 from ..widgets.frozen_table import FrozenTableView, ShiftCellDelegate
@@ -58,11 +59,13 @@ class RosterPage(QWidget):
         top.addWidget(h)
         top.addStretch(1)
         self.btn_export = QPushButton("Download Excel...")
-        self.btn_export.setObjectName("primary")
+        self.btn_export.setObjectName("success")
         self.btn_export.clicked.connect(self.win.export_roster)
         self.btn_diag = QPushButton("Diagnostics...")
+        self.btn_diag.setObjectName("danger")
         self.btn_diag.clicked.connect(self.win.export_diagnostics)
         self.btn_cov = QPushButton("Coverage details")
+        self.btn_cov.setObjectName("info")
         self.btn_cov.setToolTip("Head-count per day and shift, soft target gaps, rotation exceptions and validation messages")
         self.btn_cov.clicked.connect(lambda: self.win.goto(2))
         self.btn_undo = QPushButton("Undo")
@@ -70,8 +73,10 @@ class RosterPage(QWidget):
         self.btn_undo.setToolTip("Restore the roster as it was before the last change (Ctrl+Z)")
         self.btn_redo.setToolTip("Re-apply the change you just undid (Ctrl+Y)")
         self.btn_edit = QPushButton("Edit selected...")
+        self.btn_edit.setObjectName("secondary")
         self.btn_edit.setToolTip("Set the shift of the selected people / weeks (or right-click a cell)")
         self.btn_leave = QPushButton("Leave...")
+        self.btn_leave.setObjectName("warn")
         self.btn_leave.setToolTip("Search people, pick dates, preview the coverage impact, apply leave")
         self.btn_more = QPushButton("More exports")
         self.btn_more.setToolTip("Filtered employees, workforce summary, coverage report, exceptions report")
@@ -154,7 +159,18 @@ class RosterPage(QWidget):
         ll.addWidget(self.summary)
         self.note = QLabel()
         self.note.setObjectName("muted")
-        ll.addWidget(self.note)
+        self.legend = QHBoxLayout()
+        self.legend.setSpacing(6)
+        self._legend_chips: list[tuple[QLabel, str]] = []
+        for code, text in (("S1", "S1 General"), ("S2", "S2 Evening"), ("S3", "S3 Night"),
+                           ("WO", "Weekly off"), ("LV", "Leave")):
+            chip = QLabel(text)
+            chip.setObjectName("legendChip")
+            self._legend_chips.append((chip, code))
+            self.legend.addWidget(chip)
+        self.legend.addStretch(1)
+        self.legend.addWidget(self.note)
+        ll.addLayout(self.legend)
         split.addWidget(left)
         split.addWidget(self.inspector)
         split.setStretchFactor(0, 4)
@@ -222,6 +238,14 @@ class RosterPage(QWidget):
         self.btn_diag.setEnabled(bool(s.result and s.result.status != "OK" or (s.result and s.result.report and not s.result.report.ok)))
         self._update_summary()
         self._note()
+        self._paint_legend()
+
+    def _paint_legend(self) -> None:
+        """Legend chips use the same colours as the grid cells, so they follow the active theme."""
+        cells = theme.tokens().cells
+        for chip, code in self._legend_chips:
+            bg, fg = cells[code]
+            chip.setStyleSheet(f"QLabel#legendChip {{ background:{bg}; color:{fg}; }}")
 
     def _setup_columns(self) -> None:
         r = self.model.roster

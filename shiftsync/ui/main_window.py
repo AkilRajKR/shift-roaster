@@ -140,7 +140,7 @@ class MainWindow(QMainWindow):
             sv.addWidget(b)
         sv.addStretch(1)
         ver = QLabel(f"v{__version__}  |  offline")
-        ver.setStyleSheet("color:#8FA3C4; font-size:11px;")
+        ver.setObjectName("sideNote")
         sv.addWidget(ver)
         h.addWidget(self.sidebar)
 
@@ -180,6 +180,7 @@ class MainWindow(QMainWindow):
         self.btn_generate = QPushButton("Generate Roster")
         self.btn_generate.setObjectName("primary")
         self.btn_choose = QPushButton("Change file")
+        self.btn_choose.setObjectName("secondary")
         self.btn_choose.setAccessibleName("Change file: import a different employee workbook")
         self.btn_choose.setToolTip("Import a different employee workbook")
         self.btn_history = QPushButton("Saved rosters")
@@ -191,6 +192,7 @@ class MainWindow(QMainWindow):
         self.lbl_badge = QLabel()
         self.lbl_badge.setAccessibleName("Roster save state")
         self.btn_newroster = QPushButton("New Roster")
+        self.btn_newroster.setObjectName("secondary")
         self.btn_newroster.setAccessibleName("New Roster: start another scheduling run")
         self.btn_newroster.setToolTip("Start a new scheduling run: next month, another month, a new Excel file, or regenerate")
         self.new_menu = QMenu(self.btn_newroster)
@@ -200,12 +202,14 @@ class MainWindow(QMainWindow):
         self.act_regen = self.new_menu.addAction("Regenerate Current Month", self.regenerate)
         self.btn_newroster.setMenu(self.new_menu)
         self.btn_regenerate = QPushButton("Regenerate")
+        self.btn_regenerate.setObjectName("warn")
         self.btn_regenerate.setToolTip("Recalculate this month from the current employees and settings; approved manual changes "
                                        "are kept where they still follow the rules")
         self.btn_report = QPushButton("View Monthly Report")
+        self.btn_report.setObjectName("info")
         self.btn_report.setToolTip("Open the full monthly report: shifts, locations, employees, weeks, compliance, comparison")
         self.btn_export = QPushButton("Export")
-        self.btn_export.setObjectName("primary")
+        self.btn_export.setObjectName("success")
         self.btn_export.setToolTip("Download the roster, the analytical report, or both as Excel")
         self.export_menu = QMenu(self.btn_export)
         self.export_acts = {}
@@ -233,6 +237,10 @@ class MainWindow(QMainWindow):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             sv.insertWidget(sv.count() - 1, b)
         right.addWidget(top)
+        arc = QFrame()  # the shift arc: S1 sky, S2 amber, S3 violet
+        arc.setObjectName("arcLine")
+        arc.setFixedHeight(3)
+        right.addWidget(arc)
 
         self.stack = QStackedWidget()
         self.p_overview = OverviewPage(self)
@@ -333,7 +341,7 @@ class MainWindow(QMainWindow):
         self.pages[i].refresh()
 
     # ============================================================ refresh
-    BADGE = {"Saved": ("#E3F4E8", "#14501F"), "Unsaved": ("#FFF1D6", "#6B4200"), "Modified": ("#E1ECFB", "#123C73")}
+    BADGE_ROLE = {"Saved": "success", "Unsaved": "warn", "Modified": "info"}
 
     def refresh_all(self) -> None:
         """Every control follows the session state: nothing irrelevant is shown, nothing relevant is hidden."""
@@ -369,9 +377,10 @@ class MainWindow(QMainWindow):
         self.act_next.setEnabled(has_roster and not s.is_stale)
         if has_roster:
             state = s.save_state
-            bg, fg = self.BADGE[state]
+            role = theme.roles()[self.BADGE_ROLE[state]]
+            bg, fg = role.soft, role.soft_text
             self.lbl_badge.setText(state)
-            self.lbl_badge.setStyleSheet(f"background:{bg}; color:{fg}; border-radius:9px; padding:2px 10px; font-weight:600;")
+            self.lbl_badge.setStyleSheet(f"background:{bg}; color:{fg}; border:1px solid {role.soft_border}; border-radius:9px; padding:2px 10px; font-weight:650;")
             self.lbl_badge.setToolTip({"Saved": "Identical to the copy in Saved rosters",
                                        "Unsaved": "Not in Saved rosters yet (Export ▸ Save to saved rosters)",
                                        "Modified": "Changed since it was saved"}[state])
