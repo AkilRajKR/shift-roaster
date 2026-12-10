@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShiftFlow - Rosters that flow</title>
+<meta name="description" content="ShiftFlow turns an Excel list of employees into a validated monthly shift roster. Offline, private, no AI, no cloud.">
+<link rel="icon" href="assets/logo.png">
+<style>
+  :root { --ink:#14232F; --muted:#51657A; --teal:#0B7285; --deep:#0A5F70; --aqua:#19B5CC; --mist:#E9F0F5; --line:#C9D7E1;
+          --s1:#3B9AE1; --s2:#F2A31B; --s3:#7C5CD6; --green:#13845A; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; font:17px/1.6 "Inter","Segoe UI",system-ui,-apple-system,Arial,sans-serif; color:var(--ink); background:#fff; }
+  a { color:var(--teal); }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
+  header.top { background:linear-gradient(120deg,var(--deep),var(--aqua)); color:#fff; }
+  nav { display:flex; align-items:center; gap:22px; padding:16px 0; }
+  nav .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:20px; color:#fff; text-decoration:none; }
+  nav .brand img { width:34px; height:34px; border-radius:8px; }
+  nav .links { margin-left:auto; display:flex; gap:20px; font-size:15px; }
+  nav .links a { color:#fff; text-decoration:none; opacity:.92; }
+  nav .links a:hover, nav .links a:focus-visible { opacity:1; text-decoration:underline; }
+  .hero { padding:46px 0 64px; max-width:760px; }
+  .hero h1 { margin:0 0 12px; font-size:clamp(34px,6vw,54px); line-height:1.08; letter-spacing:-.5px; }
+  .hero p { margin:0 0 26px; font-size:20px; opacity:.96; }
+  .btn { display:inline-block; padding:12px 22px; border-radius:9px; font-weight:600; text-decoration:none; margin:0 10px 10px 0; }
+  .btn.solid { background:#fff; color:var(--deep); }
+  .btn.solid:hover { background:#F2A31B; color:#3a2600; }
+  .btn.line { border:2px solid rgba(255,255,255,.85); color:#fff; }
+  .btn.line:hover { background:rgba(255,255,255,.16); }
+  .arc { height:5px; background:linear-gradient(90deg,var(--s1),var(--s2),var(--s3)); }
+  section { padding:54px 0 12px; }
+  h2 { margin:0 0 6px; font-size:30px; letter-spacing:-.2px; color:#0D3347; }
+  .lead { margin:0 0 26px; color:var(--muted); max-width:70ch; }
+  .steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; }
+  .step { border:1px solid var(--line); border-radius:12px; padding:18px; background:#F7FAFC; }
+  .step b { display:block; font-size:19px; margin-bottom:4px; color:var(--deep); }
+  .step.s1 { border-top:5px solid var(--s1); } .step.s2 { border-top:5px solid var(--s2); } .step.s3 { border-top:5px solid var(--s3); }
+  .step.s4 { border-top:5px solid var(--green); }
+  video { width:100%; border-radius:12px; border:1px solid var(--line); background:#0C2434; }
+  .shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr)); gap:20px; }
+  figure { margin:0; }
+  figure img { width:100%; height:auto; border-radius:10px; border:1px solid var(--line); display:block; }
+  figcaption { margin-top:6px; font-size:15px; color:var(--muted); }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:26px; }
+  ul.tick { list-style:none; padding:0; margin:0; }
+  ul.tick li { padding:3px 0 3px 26px; position:relative; }
+  ul.tick li::before { content:""; position:absolute; left:2px; top:11px; width:12px; height:7px; border-left:3px solid var(--green); border-bottom:3px solid var(--green); transform:rotate(-45deg); }
+  pre { background:#0C2434; color:#E8F3F8; padding:16px 18px; border-radius:10px; overflow:auto; font-size:14.5px; line-height:1.5; }
+  .chips span { display:inline-block; padding:2px 10px; margin:0 6px 6px 0; border-radius:12px; font-size:14px; font-weight:600; }
+  .c1 { background:#C9E2F8; color:#0F3C69; } .c2 { background:#FFE29B; color:#5E4200; } .c3 { background:#D9CDF6; color:#36227A; }
+  .note { border-left:5px solid var(--s2); background:#FFF8E6; padding:12px 16px; border-radius:0 8px 8px 0; }
+  footer { margin-top:54px; padding:26px 0 40px; background:var(--mist); color:var(--muted); font-size:15px; }
+  :focus-visible { outline:3px solid var(--s2); outline-offset:2px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <nav aria-label="Main">
+      <a class="brand" href="#top"><img src="assets/logo.png" alt="">ShiftFlow</a>
+      <div class="links"><a href="#how">How it works</a><a href="#video">Video</a><a href="#screens">Screens</a><a href="#run">Run it</a></div>
+    </nav>
+    <div class="hero" id="top">
+      <h1>Rosters that flow.</h1>
+      <p>ShiftFlow turns an Excel list of employees into a checked monthly shift roster, then hands it back as Excel. It runs on your own computer: nothing is uploaded, and there is no AI and no cloud.</p>
+      <a class="btn solid" href="#video">Watch the 5-minute tour</a>
+      <a class="btn line" href="assets/ShiftFlow_OnePage.pdf">Read the one-page overview (PDF)</a>
+    </div>
+  </div>
+</header>
+<div class="arc" aria-hidden="true"></div>
+
+<main class="wrap">
+  <section id="how">
+    <h2>Upload, generate, download</h2>
+    <p class="lead">A first-time user can follow the whole flow in a few minutes.</p>
+    <div class="steps">
+      <div class="step s1"><b>Upload</b>Choose your employee workbook or drag it onto the window. Columns, teams and locations are recognised for you. Repeated IDs and bad rows are listed, and <em>Fix all &amp; Generate</em> repairs them in one click.</div>
+      <div class="step s2"><b>Generate</b>One button builds the month. Every roster is checked by an independent validator before you see it.</div>
+      <div class="step s3"><b>Understand</b>KPI cards, a coverage heatmap, ranked Smart Fix moves, workload fairness and a Monthly Report made of simple charts.</div>
+      <div class="step s4"><b>Download</b>Roster, report or both as Excel, written safely and re-opened to check. Next month takes one click.</div>
+    </div>
+    <p class="chips" style="margin-top:20px"><span class="c1">S1 General 09:00-18:15</span><span class="c2">S2 Evening 15:15-00:30</span><span class="c3">S3 Night 00:15-09:30</span></p>
+  </section>
+
+  <section id="video">
+    <h2>Watch the tour</h2>
+    <p class="lead">A silent walkthrough of the real application, with a caption under every scene.</p>
+    <video controls preload="metadata" playsinline>
+      <source src="assets/ShiftFlow_Walkthrough.mp4" type="video/mp4">
+      Your browser cannot play this video. <a href="assets/ShiftFlow_Walkthrough.mp4">Download it instead.</a>
+    </video>
+  </section>
+
+  <section id="screens">
+    <h2>What it looks like</h2>
+    <p class="lead">These pictures come from the walkthrough video, so they show the real screens.</p>
+    <div class="shots">
+      <figure><img src="assets/overview.jpg" alt="Overview with KPI cards and chart tabs" loading="lazy"><figcaption>Overview: the numbers that matter, with drill-downs.</figcaption></figure>
+      <figure><img src="assets/roster.jpg" alt="Monthly Roster grid" loading="lazy"><figcaption>Monthly Roster: spreadsheet-like editing, every change validated first.</figcaption></figure>
+      <figure><img src="assets/report.jpg" alt="Monthly Report made of charts" loading="lazy"><figcaption>Monthly Report: a verdict and small charts, readable by a new team member.</figcaption></figure>
+      <figure><img src="assets/smartfix.jpg" alt="Smart Fix applied" loading="lazy"><figcaption>Smart Fix: verified moves for short shifts, applied in one click.</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Helpers that do manual work</h2>
+    <p class="lead">Three task agents and a chat assistant. They are rule-based code, not an AI model, so the same input always gives the same answer.</p>
+    <div class="cols">
+      <ul class="tick">
+        <li><b>Leave desk</b>: paste leave in plain words; it reads people and dates, lists what it could not read, and applies the rest as one undoable step.</li>
+        <li><b>Pre-flight check</b>: "is this roster ready to send?" in plain language, with a button for each item that needs you.</li>
+      </ul>
+      <ul class="tick">
+        <li><b>Month autopilot</b>: next month, generate, check, save and export in one action. It never overwrites a file.</li>
+        <li><b>Chat assistant</b>: answers from the open roster and offers buttons. Typing never changes your data.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>Private by design</h2>
+    <ul class="tick">
+      <li>No network, no cloud, no account, no telemetry and no database. The only things kept between runs are the optional Saved rosters on your own disk.</li>
+      <li>Your original Excel file is never changed, and exports never overwrite a file without asking.</li>
+      <li>No exported roster has a hard-rule violation, and nobody is silently left out.</li>
+    </ul>
+  </section>
+
+  <section id="run">
+    <h2>Run it</h2>
+    <p class="lead">ShiftFlow is a desktop application (Python 3.12 or newer). It cannot run inside a web page, because that would mean uploading your employee data to a server.</p>
+    <pre>python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+python -m shiftsync</pre>
+    <p class="note">A Windows one-folder build is described in <code>docs/LICENSING_PACKAGING_UAT.md</code> (<code>packaging/shiftflow.spec</code>). It has not been built or tested on Windows yet, so check it on a clean PC before sharing it.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">ShiftFlow 3.4 · Offline monthly workforce scheduler · Python, PySide6, OR-Tools CP-SAT, openpyxl</div>
+</footer>
+</body>
+</html>

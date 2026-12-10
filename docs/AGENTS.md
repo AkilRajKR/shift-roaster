@@ -202,8 +202,8 @@ Smart Fix applies: its search is not part of any agent.
 ## 7. Walkthrough video (silent)
 
 * `docs/video/ShiftFlow_Walkthrough.mp4`: a **silent** screen walkthrough, 1920×1080, with a caption under every scene. Each scene is
-  held about 0.4 s per caption word (at least 5 s) so it can be read without sound. `ShiftFlow_Walkthrough.srt` holds the same
-  captions as a subtitle file and `CAPTIONS.txt` lists them.
+  held about 0.4 s per caption word (at least 5 s) so it can be read without sound. The captions are burnt into the picture, so
+  there is no separate subtitle file (a same-named `.srt` would be drawn on top of them); `CAPTIONS.txt` lists them as text.
 * Every screen is the real application driven offscreen with the sample workbook template; nothing is mocked up. The leave
   requests, Smart Fix apply, pre-flight result and autopilot run in the video really happened (the autopilot exported a real workbook).
 * Scenes: title, choose workbook, import summary, Overview, coverage heatmap, Monthly Roster, assistant, chat, Clear chat, Leave desk,
