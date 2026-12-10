@@ -196,11 +196,3 @@ K. V3.4 CHANGES AT A GLANCE
   Removed: Overview Team shifts table; Monthly Roster Coverage details, Diagnostics and More exports; the Coverage page.
   Assistant: Clear chat. Monthly Report: visual (verdict, tiles, small charts, plain notes), Excel report unchanged.
   Where the agents sit and how a request flows through the code: docs/ARCHITECTURE.md; key functions: docs/KEY_MODULES.md.
-
-L. WEB EDITION (3.5) - UPLOAD, GENERATE, DOWNLOAD IN A BROWSER
--------------------------------------------------------------------------------
-  1. Open the site, choose or drop the .xlsx, pick the month and year, press Generate roster.
-  2. The server repairs repeated IDs the same way "Fix all & Generate" does, generates the roster and validates it independently.
-  3. The page shows the verdict, KPIs (click one to see the rows behind it), the visual report charts, the roster, the checks and the import report.
-  4. Download the roster workbook, the report, or both. If soft staffing gaps exist, tick the confirmation first; hard violations block the roster download.
-  Nothing is stored on the server and the workbook is re-sent for each download. Limits and deployment: docs/WEB_EDITION.md.

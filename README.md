@@ -1,4 +1,4 @@
-# ShiftFlow 3.5 - Offline Monthly Workforce Scheduler
+# ShiftFlow 3.4 - Offline Monthly Workforce Scheduler
 
 *Formerly ShiftSync. The Python package is still called `shiftsync` and the `~/.shiftsync` data folder is unchanged, so saved rosters and imports keep working.*
 
@@ -20,8 +20,7 @@ Version 3.4.0 - rules version 2.0-rules-1. Read alongside:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"            # developers: desktop app + tests (or: pip install -r requirements.lock)
-pip install -e ".[gui]"            # desktop app only (PySide6 is an extra since 3.5; the default install is web-ready)
+pip install -e ".[dev]"            # or: pip install -r requirements.lock
 ```
 
 Headless Linux needs Qt's runtime libraries (e.g. `sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1`).
@@ -201,7 +200,7 @@ Examples: [samples/](samples/) (`ShiftSync_Roster_2026-12.xlsx`, `ShiftSync_Rost
 
 | Check | Result |
 |---|---|
-| `pytest tests` | **312 passed** (unit, web edition, property-based/hypothesis, integration incl. offline test, GUI offscreen) |
+| `pytest tests` | **301 passed** (unit, property-based/hypothesis, integration incl. offline test, GUI offscreen) |
 | `ruff check .` | clean |
 | `mypy shiftsync` | clean (UI modules have a relaxed override in `pyproject.toml`) |
 
@@ -256,17 +255,11 @@ Details and a UAT checklist: docs/LICENSING_PACKAGING_UAT.md.
 4. **Trust (45 s).** A separate validator re-derives every rule from the cells; the exported file is re-opened and re-checked;
    infeasible requests get a plain-language reason instead of a silent bad roster.
 5. **Continuity (30 s).** Open the exported file as next month's input: rotation continues, no double counting.
-6. **Proof and honesty (30 s).** 312 automated tests; 1,000 employees import-to-export in about 6.5 seconds; limits stated up front
+6. **Proof and honesty (30 s).** 301 automated tests; 1,000 employees import-to-export in about 6.5 seconds; limits stated up front
    (organisational rest rules, soft gaps, no Windows build yet).
 7. **Ask (15 s).** Pilot with one team for one month; compare against the manual roster.
 
 ## 12. Change log (regenerated on each major update)
-
-### 3.5.0 - web edition for Vercel
-- New `shiftsync_web/` (Flask) and `app.py`: upload a workbook, pick the month, see the visual report and the roster, download the roster,
-  report or both. Same engine, repair step, validator and exporters as the desktop app; stateless; up to 800 employees and 4 MB.
-- `PySide6` moved to the extra `gui`; Flask added to the default dependencies. The static `site/` landing page was removed (the web app serves `/`).
-- Details, deployment steps and honest limits: [docs/WEB_EDITION.md](docs/WEB_EDITION.md). The desktop app is unchanged and still fully offline.
 
 - 3.4.0 - **Simpler screens, a visual Monthly Report, working Smart Fix.** *Smart Fix:* Apply ticked and Apply all compatible now run in the background (the window no longer freezes), the result stays on screen as a banner (shortage before and after, how many were skipped, where Undo is) instead of being overwritten by "Analysing...", the checkbox column is easy to hit, a selected row is used when nothing is ticked, an empty choice explains what to do, and **the table (and the Workload & fairness table) scrolls sideways** so long text is never cut off. *Removed as asked:* the **Team shifts** table on the Overview (the first tab is now **Charts**), and on the Monthly Roster the **Coverage details**, **Diagnostics** and **More exports** buttons (the unreachable Coverage page was deleted; the generation-failure dialog still offers the diagnostic export; the roster export and `export_selection` / `export_report` services remain). *Assistant:* a **Clear chat** button. *Monthly Report:* rebuilt as a verdict banner, five tiles and six small question-titled charts (shift mix by week, team x week coverage grid, location split, hours per team, night-shift fairness, leave by week), the comparison card only when last month exists, and plain notes; it is built from the same calculation as the Excel report, which still holds every table. *Docs and video:* new `docs/ARCHITECTURE.md`, `docs/KEY_MODULES.md`, a one-page overview (`docs/ONE_PAGE_OVERVIEW.html` and `ShiftFlow_OnePage.pdf`), `docs/AGENTS.md` now has the flow of every agent, and the walkthrough video is silent with on-screen captions (the narrated build was replaced). Tests: 301 pass; GUI tests were added for Smart Fix apply (all, ticked, fallback to selected row), sideways scrolling, Clear chat, no Team shifts table, and the visual report; two tests that checked removed buttons were removed or rewritten.
 

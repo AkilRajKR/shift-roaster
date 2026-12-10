@@ -290,8 +290,3 @@ replaced only if it is unchanged since the job started (otherwise the result is 
 apply_recommendations still re-validates each candidate against the roster as it would be after the earlier ones, so a move that no
 longer helps is skipped and counted. No hard rule is relaxed.
 
-
-Web edition: shiftsync_web.pipeline.run(data, name, year, month) writes the upload to a temporary folder, calls the same inspect/import code,
-auto-applies repair.fix_import when every error is repairable, builds the request with Session, caps the CP-SAT time at SOLVER_SECONDS and calls
-generate_roster. The independent validator then runs inside generate_roster as on the desktop. The temporary folder is removed before the response
-returns. No rule, threshold or default differs from the desktop app; only the limits (800 employees, 4 MB, 6 s solver) are web-specific.
