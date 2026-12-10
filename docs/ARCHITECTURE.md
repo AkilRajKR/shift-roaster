@@ -122,3 +122,8 @@ open roster untouched; a technical log without employee data goes to a local fil
 
 `ruff check . && mypy shiftsync && QT_QPA_PLATFORM=offscreen pytest tests -q` (see README for the current test count).
 GUI tests run offscreen. Excel files are opened again after export and compared with the roster.
+
+## Web edition (3.5)
+`shiftsync_web/` sits beside `shiftsync/ui` as a second front end over the same services layer: `server.py` (Flask routes) calls
+`pipeline.py`, which drives `Session`, `generate_roster`, `insights`, `report.build_visual` and `export_monthly`. It adds no scheduling
+rules and is stateless. See [WEB_EDITION.md](WEB_EDITION.md).
