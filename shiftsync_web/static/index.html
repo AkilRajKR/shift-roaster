@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShiftFlow - Rosters that flow</title>
+<meta name="description" content="Upload an Excel list of employees and get a fair, checked monthly shift roster you can download.">
+<meta name="theme-color" content="#14432F">
+<link rel="icon" href="{{FAVICON}}">
+<style>
+  /* ShiftFlow "Canopy" theme. 8px spacing grid; one radius scale (6 / 10 / 16). */
+  :root {
+    --forest:#14432F; --canopy:#1E6B47; --fern:#2F8A56; --leaf:#5DAE6B; --mint:#BFDCC8;
+    --sage:#EEF3EC; --sage2:#E3EBDF; --soft:#F6F9F4; --line:#D3DED0; --line2:#E4EBE1; --card:#FFFFFF;
+    --ink:#142219; --muted:#56685C; --title:#123826;
+    --s1:#3D8DB5; --s1bg:#D4E8F3; --s1fg:#134563; --s2:#E3A93A; --s2bg:#FBE6B5; --s2fg:#5A3D00;
+    --s3:#6E66B8; --s3bg:#E0DDF4; --s3fg:#2E2970; --lvbg:#F4D3C6; --lvfg:#7A2E15;
+    --clay:#B4472F; --okbg:#DDEFDF; --okfg:#1C5A33; --warnbg:#FBEFC9; --warnfg:#6A4A00; --badbg:#F6D9D1; --badfg:#7A2414;
+    --greybg:#E6EBE4; --greyfg:#5E6E63;
+    --r1:6px; --r2:10px; --r3:16px; --shadow:0 1px 2px rgba(20,67,47,.06), 0 8px 24px rgba(20,67,47,.07);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.55 "Segoe UI Variable Text","Segoe UI","Avenir Next",system-ui,-apple-system,Roboto,Arial,sans-serif;
+         color:var(--ink); background:var(--sage); min-height:100vh; -webkit-font-smoothing:antialiased; }
+  h1, h2, h3 { font-family:"Segoe UI Variable Display","Avenir Next","Segoe UI",system-ui,sans-serif; color:var(--title); letter-spacing:-.01em; }
+  a { color:var(--canopy); }
+  button, select, input { font:inherit; }
+  .wrap { max-width:1232px; margin:0 auto; padding:0 24px; }
+
+  header.top { background:var(--forest); color:#fff; }
+  .bar { display:flex; align-items:center; gap:12px; height:64px; }
+  .bar .logo { display:flex; width:40px; height:40px; }
+  .bar .name { font:700 21px/1 "Segoe UI Variable Display","Avenir Next","Segoe UI",system-ui,sans-serif; letter-spacing:-.01em; }
+  .bar .tag { color:var(--mint); font-size:14px; padding-left:12px; margin-left:4px; border-left:1px solid rgba(255,255,255,.22); }
+  .bar .right { margin-left:auto; font-size:13px; color:var(--mint); }
+  .shiftband { display:grid; grid-template-columns:1fr 1fr 1fr; height:4px; }
+  .shiftband i:nth-child(1) { background:var(--s1); } .shiftband i:nth-child(2) { background:var(--s2); } .shiftband i:nth-child(3) { background:var(--s3); }
+
+  main.wrap { padding-top:32px; padding-bottom:64px; }
+  .hero { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:40px; align-items:start; margin-bottom:32px; }
+  .hero h1 { font-size:38px; line-height:1.12; margin:8px 0 16px; max-width:15em; }
+  .hero .lede { font-size:17px; color:#3B4E42; margin:0 0 24px; max-width:34em; }
+  .facts { list-style:none; margin:0; padding:0; display:grid; gap:12px; max-width:34em; }
+  .facts li { display:grid; grid-template-columns:24px 1fr; gap:12px; align-items:start; }
+  .facts svg { margin-top:2px; }
+  .facts b { display:block; color:var(--title); }
+  .facts span { color:var(--muted); font-size:14px; }
+  body.has-result .hero { grid-template-columns:1fr; gap:0; margin-bottom:24px; }
+  body.has-result .hero .intro { display:none; }
+  .rot { margin-top:32px; max-width:34em; }
+  .rot h3 { font-size:14px; margin:0 0 8px; }
+  .rot table { border-collapse:separate; border-spacing:6px 6px; margin-left:-6px; }
+  .rot th { font-size:12px; font-weight:600; color:var(--muted); text-align:left; padding:0 4px; }
+  .rot td { width:64px; height:30px; border-radius:var(--r1); text-align:center; font-size:12px; font-weight:700; }
+  .rot .note { font-size:13px; color:var(--muted); margin:4px 0 0; }
+
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:var(--r3); padding:24px; box-shadow:var(--shadow); }
+  .panel h2 { font-size:18px; margin:0 0 4px; }
+  .field { display:grid; gap:6px; } .field > span { font-size:13px; font-weight:600; color:var(--title); }
+  .two { display:grid; grid-template-columns:1fr 120px; gap:16px; margin-top:16px; }
+  body.has-result .panel { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:0 24px; align-items:start; padding:20px 24px; }
+  body.has-result .panel > h2, body.has-result .panel > .muted { grid-column:1 / -1; }
+  body.has-result .panel .two { margin-top:16px; }
+  body.has-result .panel .privacy { margin-top:12px; grid-column:1 / -1; }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--r2); padding:16px 20px; margin-bottom:16px; }
+  h2 { margin:0 0 4px; font-size:20px; } h3 { margin:0 0 2px; font-size:16px; }
+  .muted { color:var(--muted); } .small { font-size:13px; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+
+  .btn { border:1px solid var(--line); background:var(--card); color:var(--canopy); padding:9px 16px; border-radius:var(--r1); font-weight:600;
+         cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:8px; transition:background .12s, border-color .12s, color .12s; }
+  .btn:hover { border-color:var(--fern); background:var(--soft); }
+  .btn.primary { background:var(--canopy); border-color:var(--canopy); color:#fff; }
+  .btn.primary:hover { background:var(--forest); border-color:var(--forest); }
+  .btn.go { background:var(--fern); border-color:var(--fern); color:#fff; } .btn.go:hover { background:var(--canopy); border-color:var(--canopy); }
+  .btn.block { width:100%; justify-content:center; padding:12px 16px; font-size:16px; margin-top:16px; }
+  .btn[disabled], .btn.go[disabled], .btn.primary[disabled] { opacity:1; cursor:not-allowed; background:var(--sage2); color:#8A9A8F; border-color:var(--line); }
+  .linkish { display:inline-block; margin-top:12px; font-size:14px; font-weight:600; }
+  :focus-visible { outline:3px solid var(--s2); outline-offset:2px; }
+
+  .drop { border:2px dashed #A9C4AE; border-radius:var(--r2); padding:24px 16px; text-align:center; background:var(--soft); cursor:pointer;
+          display:grid; justify-items:center; gap:4px; margin-top:16px; transition:background .12s, border-color .12s; }
+  .drop:hover, .drop.over { background:#E8F2E7; border-color:var(--fern); }
+  .drop b { font-size:16px; color:var(--canopy); }
+  select, input[type=number], input[type=search] { border:1px solid var(--line); border-radius:var(--r1); padding:9px 10px; background:#fff; color:var(--ink); width:100%; }
+  .rtools input[type=search], .rtools select, .mh input[type=search] { width:auto; }
+  .privacy { display:flex; gap:8px; margin:16px 0 0; font-size:13px; color:var(--muted); }
+
+  .banner { border-left:4px solid var(--line); border-radius:0 var(--r1) var(--r1) 0; padding:12px 16px; margin-bottom:16px; background:var(--soft); }
+  .banner.ok { border-color:var(--fern); background:var(--okbg); } .banner.warn { border-color:var(--s2); background:#FDF3DA; }
+  .banner.bad { border-color:var(--clay); background:#FBE8E3; } .banner.info { border-color:var(--s1); background:#E6F1F6; }
+  .banner b.tagw { margin-right:8px; letter-spacing:.02em; } .banner ul { margin:8px 0 0 18px; padding:0; }
+
+  .kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(176px,1fr)); gap:12px; margin-bottom:16px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:var(--r2); padding:12px 16px; text-align:left; font:inherit; color:inherit;
+         position:relative; overflow:hidden; }
+  .kpi::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--fern); }
+  .kpi .v { font:700 26px/1.15 "Segoe UI Variable Display","Avenir Next","Segoe UI",system-ui,sans-serif; color:var(--title); font-variant-numeric:tabular-nums; }
+  .kpi .l { font-size:13px; color:var(--muted); }
+  button.kpi { cursor:pointer; transition:border-color .12s, box-shadow .12s; } button.kpi:hover { border-color:var(--fern); box-shadow:var(--shadow); }
+  .kpi.t-red::before { background:var(--clay); } .kpi.t-amber::before { background:var(--s2); } .kpi.t-indigo::before { background:var(--s3); } .kpi.t-green::before { background:var(--leaf); }
+
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:-4px 0 16px; flex-wrap:wrap; }
+  .tab { border:0; background:transparent; padding:10px 16px; font-weight:600; color:var(--muted); cursor:pointer; border-bottom:3px solid transparent; margin-bottom:-1px; }
+  .tab[aria-selected=true] { color:var(--title); border-bottom-color:var(--fern); } .tab:hover { color:var(--title); }
+
+  .charts { display:grid; grid-template-columns:repeat(auto-fit,minmax(440px,1fr)); gap:16px; }
+  .chart { border:1px solid var(--line2); border-radius:var(--r2); padding:16px; background:#fff; } .chart p { margin:0 0 12px; }
+  .cols { display:flex; align-items:flex-end; gap:12px; height:192px; border-bottom:1px solid var(--line); padding:8px 4px 0; }
+  .col { flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:stretch; height:100%; min-width:0; }
+  .seg { display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600; min-height:1px; }
+  .col .seg:first-child { border-radius:var(--r1) var(--r1) 0 0; }
+  .collab { display:flex; gap:12px; padding:4px; font-size:12px; color:var(--muted); } .collab span { flex:1; text-align:center; }
+  .c-s1 { background:var(--s1bg); color:var(--s1fg); } .c-s2 { background:var(--s2bg); color:var(--s2fg); } .c-s3 { background:var(--s3bg); color:var(--s3fg); } .c-lv { background:var(--lvbg); color:var(--lvfg); }
+  .c-wo { background:var(--greybg); color:var(--greyfg); }
+  .bars .br { display:grid; grid-template-columns:112px 1fr 72px; gap:8px; align-items:center; margin:6px 0; font-size:13px; }
+  .bars .track { display:flex; height:16px; border-radius:var(--r1); overflow:hidden; background:var(--sage2); } .bars .track i { display:block; height:100%; }
+  table.grid { border-collapse:separate; border-spacing:4px; font-size:13px; } table.grid th { font-weight:500; color:var(--muted); padding:2px 6px; text-align:center; }
+  table.grid td { border-radius:var(--r1); text-align:center; padding:8px 10px; font-weight:700; min-width:64px; } table.grid th.rl { text-align:right; color:var(--ink); }
+  .st-GREEN { background:var(--okbg); color:var(--okfg); } .st-YELLOW { background:var(--warnbg); color:var(--warnfg); } .st-RED { background:var(--badbg); color:var(--badfg); }
+  .st-BLUE { background:var(--s1bg); color:var(--s1fg); } .st-GREY { background:var(--greybg); color:var(--greyfg); }
+  .legend { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; font-size:12px; } .legend span { padding:2px 10px; border-radius:999px; font-weight:600; }
+  .finds { list-style:none; margin:0; padding:0; } .finds li { padding:6px 0 6px 24px; position:relative; }
+  .finds li::before { content:""; position:absolute; left:4px; top:13px; width:10px; height:10px; border-radius:50%; background:var(--s3); }
+  .finds li.bad::before { background:var(--clay); } .finds li.warn::before { background:var(--s2); } .finds li.ok::before { background:var(--fern); }
+  .finds b { margin-right:6px; }
+
+  .rtools { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; align-items:center; }
+  .tablewrap { overflow:auto; max-height:560px; border:1px solid var(--line); border-radius:var(--r2); background:#fff; }
+  table.roster { border-collapse:separate; border-spacing:0; font-size:12.5px; }
+  table.roster th, table.roster td { padding:4px 6px; border-bottom:1px solid var(--line2); white-space:nowrap; text-align:center; }
+  table.roster thead th { position:sticky; top:0; background:var(--forest); color:#fff; z-index:3; font-weight:600; }
+  table.roster .f1, table.roster .f2 { position:sticky; background:#fff; z-index:2; text-align:left; } table.roster thead .f1, table.roster thead .f2 { z-index:4; background:var(--forest); }
+  table.roster .f1 { left:0; min-width:74px; } table.roster .f2 { left:74px; min-width:150px; border-right:2px solid var(--line); }
+  td.code { font-weight:700; min-width:34px; } td.S1 { background:var(--s1bg); color:var(--s1fg); } td.S2 { background:var(--s2bg); color:var(--s2fg); } td.S3 { background:var(--s3bg); color:var(--s3fg); }
+  td.WO { background:var(--soft); color:#8FA096; font-weight:500; } td.LV { background:var(--lvbg); color:var(--lvfg); } td.NA { background:var(--greybg); color:#8FA096; font-weight:500; }
+  th.we { background:#2C5A45 !important; }
+  table.roster tbody tr:hover td { filter:brightness(.97); }
+
+  .modal { border:0; border-radius:var(--r3); padding:0; width:min(920px,94vw); max-height:86vh; box-shadow:0 16px 48px rgba(14,40,28,.35); }
+  .modal::backdrop { background:rgba(12,34,24,.5); } .modal .mh { display:flex; align-items:center; gap:12px; padding:16px 20px; border-bottom:1px solid var(--line); }
+  .modal .mb { padding:16px 20px; overflow:auto; max-height:70vh; }
+  table.plain { border-collapse:collapse; width:100%; font-size:13px; } table.plain th { background:var(--forest); color:#fff; text-align:left; padding:8px; position:sticky; top:0; }
+  table.plain td { padding:6px 8px; border-bottom:1px solid var(--line2); vertical-align:top; } table.plain tbody tr:nth-child(even) td { background:var(--soft); }
+  .busy { display:flex; align-items:center; gap:12px; padding:16px 20px; }
+  .spin { width:22px; height:22px; border:3px solid var(--mint); border-top-color:var(--canopy); border-radius:50%; animation:sp .9s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion:reduce) { .spin { animation:none; } * { transition:none !important; } }
+  [hidden] { display:none !important; }
+  footer { color:var(--muted); font-size:13px; padding:24px 0 40px; border-top:1px solid var(--line); margin-top:32px; display:flex; gap:12px; align-items:center; }
+  @media (max-width:900px) {
+    .hero, body.has-result .panel { grid-template-columns:1fr; gap:24px; } .hero h1 { font-size:30px; }
+    .charts { grid-template-columns:1fr; } .bar .tag { display:none; } .wrap { padding:0 16px; } .rot { display:none; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <span class="logo">{{LOGO}}</span>
+    <span class="name">ShiftFlow</span><span class="tag">Rosters that flow</span>
+    <span class="right" id="ver"></span>
+  </div>
+  <div class="shiftband" aria-hidden="true"><i></i><i></i><i></i></div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <div class="intro">
+      <h1>A fair, checked shift roster for every team, every month.</h1>
+      <p class="lede">Upload your employee list, choose the month, and ShiftFlow builds the roster, checks it against every hard rule and hands you the Excel file.</p>
+      <ul class="facts">
+        <li>{{LEAF}}<div><b>Fair weekly rotation</b><span>Day, evening and night shifts are shared out evenly and move on every week.</span></div></li>
+        <li>{{LEAF}}<div><b>Checked before it is released</b><span>An independent check blocks any roster that breaks a hard rule.</span></div></li>
+        <li>{{LEAF}}<div><b>Nobody silently dropped</b><span>Repeated IDs are repaired and every change is listed for you.</span></div></li>
+      </ul>
+      <div class="rot" aria-label="How the weekly rotation moves">
+        <h3>How the rotation moves</h3>
+        <table>
+          <tr><th></th><th>Week 1</th><th>Week 2</th><th>Week 3</th><th>Week 4</th></tr>
+          <tr><th>Group A</th><td class="c-s1">S1</td><td class="c-s2">S2</td><td class="c-s3">S3</td><td class="c-s1">S1</td></tr>
+          <tr><th>Group B</th><td class="c-s2">S2</td><td class="c-s3">S3</td><td class="c-s1">S1</td><td class="c-s2">S2</td></tr>
+          <tr><th>Group C</th><td class="c-s3">S3</td><td class="c-s1">S1</td><td class="c-s2">S2</td><td class="c-s3">S3</td></tr>
+        </table>
+        <p class="note">Each team is split into three groups. Every Monday each group moves one shift on, so day, evening and night are shared.</p>
+      </div>
+    </div>
+    <section class="panel" id="start" aria-labelledby="h-start">
+      <h2 id="h-start">Build a roster</h2>
+      <p class="muted small" style="margin:0">Excel .xlsx with one row per person: name and team at least.</p>
+      <div class="drop" id="drop" role="button" tabindex="0" aria-label="Choose an Excel workbook or drop it here">
+        <b id="dropTitle">Choose workbook</b>
+        <span class="muted small" id="dropSub">or drag an .xlsx file here</span>
+        <input type="file" id="file" accept=".xlsx" hidden>
+      </div>
+      <div>
+        <div class="two">
+          <label class="field"><span>Month</span><select id="month"></select></label>
+          <label class="field"><span>Year</span><input type="number" id="year" min="2000" max="2100"></label>
+        </div>
+        <button class="btn primary block" id="go" disabled>Generate roster</button>
+        <a class="linkish" href="/api/template" download>Download the Excel template</a>
+      </div>
+      <p class="privacy" id="privacy">Your workbook is sent to this site's server only while the roster is built, and is not stored. For fully offline use, run the desktop app.</p>
+    </section>
+  </div>
+
+  <div id="busy" class="card busy" hidden role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span id="busyText">Building the roster...</span></div>
+  <div id="error" class="banner bad" hidden role="alert"></div>
+
+  <section id="result" hidden>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div><h2 id="rTitle"></h2><div class="muted small" id="rSub"></div></div>
+        <div class="row" id="dl"></div>
+      </div>
+      <div id="ackRow" class="banner warn" style="margin:12px 0 0" hidden>
+        <label><input type="checkbox" id="ack"> <b id="ackText"></b></label>
+      </div>
+    </div>
+    <div id="verdict"></div>
+    <div id="notes"></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="card">
+      <div class="tabs" role="tablist" id="tabs">
+        <button class="tab" role="tab" data-tab="charts" aria-selected="true">Charts</button>
+        <button class="tab" role="tab" data-tab="roster" aria-selected="false">Monthly roster</button>
+        <button class="tab" role="tab" data-tab="checks" aria-selected="false">Checks</button>
+        <button class="tab" role="tab" data-tab="import" aria-selected="false">Import report</button>
+      </div>
+      <div id="p-charts"></div>
+      <div id="p-roster" hidden></div>
+      <div id="p-checks" hidden></div>
+      <div id="p-import" hidden></div>
+    </div>
+  </section>
+  <footer><span class="logo" style="display:flex;width:24px;height:24px">{{LOGO_SMALL}}</span><span>ShiftFlow web edition. The scheduling engine and the independent validator are the same ones the desktop app uses.</span></footer>
+</main>
+
+<dialog class="modal" id="modal" aria-labelledby="mTitle">
+  <div class="mh"><h3 id="mTitle" style="flex:1"></h3><input type="search" id="mSearch" placeholder="Filter rows..." aria-label="Filter rows"><button class="btn" id="mClose">Close</button></div>
+  <div class="mb" id="mBody"></div>
+</dialog>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const state = { file: null, data: null, shown: 200, limits: null };
+
+/* ---------- start form ---------- */
+(function init() {
+  const now = new Date();
+  $("month").innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join("");
+  $("month").value = String(now.getMonth() + 1);
+  $("year").value = now.getFullYear();
+  fetch("/api/health").then((r) => r.json()).then((h) => {
+    state.limits = h.limits; $("ver").textContent = `v${h.version}`;
+    $("privacy").textContent += ` Up to ${h.limits.max_employees} employees and ${h.limits.max_upload_mb} MB per workbook here.`;
+  }).catch(() => {});
+})();
+const drop = $("drop");
+drop.addEventListener("click", () => $("file").click());
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
+["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => pick(e.dataTransfer.files[0]));
+$("file").addEventListener("change", (e) => pick(e.target.files[0]));
+function pick(f) {
+  if (!f) return;
+  if (!/\.xlsx$/i.test(f.name)) return showError("Please choose an Excel .xlsx file (not .xls or .csv).");
+  state.file = f; hideError();
+  $("dropTitle").textContent = f.name; $("dropSub").textContent = `${(f.size / 1024).toFixed(0)} KB. Click to choose a different file.`;
+  $("go").disabled = false;
+}
+$("go").addEventListener("click", generate);
+
+function params(extra) {
+  const q = new URLSearchParams({ year: $("year").value, month: $("month").value, name: state.file ? state.file.name : "employees.xlsx", ...extra });
+  return q.toString();
+}
+function showError(msg, details) {
+  const e = $("error");
+  e.innerHTML = `<b class="tagw">Problem</b>${esc(msg)}` + (details && details.length ? `<ul>${details.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : "");
+  e.hidden = false; e.scrollIntoView({ block: "nearest" });
+}
+function hideError() { $("error").hidden = true; }
+async function readJson(resp) {
+  let body = null;
+  try { body = await resp.json(); } catch (_) { /* not JSON */ }
+  if (!resp.ok) { const err = new Error((body && body.error) || `The server answered with an error (${resp.status}).`); err.details = (body && body.details) || []; throw err; }
+  return body;
+}
+
+async function generate() {
+  if (!state.file) return;
+  hideError(); $("result").hidden = true; $("busy").hidden = false; $("go").disabled = true;
+  try {
+    const resp = await fetch(`/api/generate?${params()}`, { method: "POST", body: state.file });
+    state.data = await readJson(resp);
+    state.shown = 200;
+    render();
+  } catch (e) {
+    showError(e.message || "The roster could not be built.", e.details);
+  } finally { $("busy").hidden = true; $("go").disabled = false; }
+}
+
+/* ---------- result ---------- */
+function render() {
+  const d = state.data, v = d.validation;
+  $("result").hidden = false; document.body.classList.add("has-result");
+  $("rTitle").textContent = `${d.month.label} roster`;
+  $("rSub").textContent = `${d.source} | ${d.roster.rows.length} employees | ${((d.visual.tiles.find((t) => t.label === "Working days") || {}).value) || "?"} working days | ${d.engine.strategy === "CP_SAT" ? "constraint solver" : "rotation"} (${d.engine.status.toLowerCase()}, ${d.engine.seconds}s)`;
+  renderDownloads(); renderVerdict(); renderNotes(); renderKpis();
+  $("p-charts").innerHTML = chartsHtml(); bindGrid();
+  renderRoster(); $("p-checks").innerHTML = checksHtml(); $("p-import").innerHTML = importHtml();
+  selectTab("charts");
+  $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function renderDownloads() {
+  const d = state.data, v = d.validation, gaps = v.soft_gap_units;
+  $("dl").innerHTML = d.exports.map((x) => `<button class="btn ${x.kind === "complete" ? "go" : ""}" data-kind="${x.kind}">${esc(x.label)}</button>`).join("");
+  const ack = $("ack"); ack.checked = false; $("ackRow").hidden = gaps === 0;
+  $("ackText").textContent = `Staffing targets are not fully met (${gaps} place${gaps === 1 ? "" : "s"} short). Tick to confirm you have seen this before downloading the roster.`;
+  const sync = () => document.querySelectorAll("#dl button").forEach((b) => {
+    const needsAck = gaps > 0 && b.dataset.kind !== "report";
+    b.disabled = !v.ok && b.dataset.kind !== "report" || needsAck && !ack.checked;
+    b.title = !v.ok && b.dataset.kind !== "report" ? "Hard rule violations block this download. See Checks." : needsAck && !ack.checked ? "Tick the box above first." : "";
+  });
+  ack.onchange = sync; sync();
+  document.querySelectorAll("#dl button").forEach((b) => b.addEventListener("click", () => download(b)));
+}
+async function download(btn) {
+  const kind = btn.dataset.kind, label = btn.textContent;
+  btn.disabled = true; btn.textContent = "Preparing...";
+  hideError();
+  try {
+    const resp = await fetch(`/api/export?${params({ kind, ack: $("ack").checked ? "1" : "0" })}`, { method: "POST", body: state.file });
+    if (!resp.ok) await readJson(resp);
+    const blob = await resp.blob();
+    const cd = resp.headers.get("Content-Disposition") || "";
+    const name = (/filename="([^"]+)"/.exec(cd) || [])[1] || "ShiftFlow.xlsx";
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  } catch (e) { showError(e.message, e.details); }
+  finally { btn.textContent = label; btn.disabled = false; renderDownloadsState(); }
+}
+function renderDownloadsState() { $("ack").dispatchEvent(new Event("change")); }
+function renderVerdict() {
+  const vis = state.data.visual, kind = { ok: "ok", attention: "warn", bad: "bad" }[vis.verdict] || "info";
+  const word = { ok: "OK", warn: "LOOK", bad: "BLOCKED" }[kind];
+  $("verdict").innerHTML = `<div class="banner ${kind}"><b class="tagw">${word}</b>${esc(vis.headline)}</div>`;
+}
+function renderNotes() {
+  const im = state.data.import, out = [];
+  if (im.fixes.length) out.push(`<div class="banner info"><b class="tagw">FIXED</b>${esc(im.fixes[0])} <span class="muted small">Every fix is listed under Import report.</span></div>`);
+  if (im.set_aside) out.push(`<div class="banner warn"><b class="tagw">SET ASIDE</b>${im.set_aside} row(s) could not be used and are not scheduled. See Import report.</div>`);
+  $("notes").innerHTML = out.join("");
+}
+const TONE = { under: "red", unassigned: "red", violations: "red", leave: "amber", over: "amber", coverage: "green", hours: "indigo" };
+function renderKpis() {
+  const SKIP = new Set(["nights", "shifts", "required", "avg_hours", "active"]);
+  $("kpis").innerHTML = state.data.kpis.map((k, i) => SKIP.has(k.key) ? "" : (() => {
+    const click = k.rows.length > 0;
+    const tag = click ? "button" : "div";
+    return `<${tag} class="kpi t-${TONE[k.key] || "teal"}" ${click ? `data-k="${i}" title="Click to see the details"` : ""}><div class="v">${esc(k.value)}</div><div class="l">${esc(k.label)}${click ? " &rsaquo;" : ""}</div></${tag}>`;
+  })()).join("");
+  document.querySelectorAll("button.kpi").forEach((b) => b.addEventListener("click", () => openDrill(state.data.kpis[+b.dataset.k])));
+}
+function openDrill(k) {
+  $("mTitle").textContent = `${k.label}${k.total > k.rows.length ? ` (first ${k.rows.length} of ${k.total})` : ` (${k.total})`}`;
+  $("mSearch").value = "";
+  const draw = () => {
+    const q = $("mSearch").value.trim().toLowerCase();
+    const rows = k.rows.filter((r) => !q || r.join(" ").toLowerCase().includes(q));
+    $("mBody").innerHTML = `<table class="plain"><thead><tr>${k.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${k.headers.length || 1}">No rows match.</td></tr>`}</tbody></table>`;
+  };
+  $("mSearch").oninput = draw; draw(); $("modal").showModal();
+}
+$("mClose").addEventListener("click", () => $("modal").close());
+
+/* ---------- tabs ---------- */
+function selectTab(t) {
+  document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
+  ["charts", "roster", "checks", "import"].forEach((n) => { $("p-" + n).hidden = n !== t; });
+}
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.tab)));
+
+/* ---------- charts ---------- */
+function card(title, caption, body) { return `<div class="chart"><h3>${esc(title)}</h3><p class="small muted">${esc(caption)}</p>${body}</div>`; }
+function stacked(items, keys, classes) {
+  const max = Math.max(1, ...items.map((i) => keys.reduce((a, k) => a + i[k], 0)));
+  const cols = items.map((i) => `<div class="col" title="${esc(i.label)}">${keys.slice().reverse().map((k) => { const n = i[k]; return n ? `<div class="seg ${classes[k]}" style="height:${(n / max) * 100}%">${n}</div>` : ""; }).join("")}</div>`).join("");
+  return `<div class="cols">${cols}</div><div class="collab">${items.map((i) => `<span>${esc(i.label)}</span>`).join("")}</div>`;
+}
+function shareBars(items, keys) {
+  const max = Math.max(1, ...items.map((i) => keys.reduce((a, k) => a + i[k], 0)));
+  const cls = ["#8DBBD4", "#EBC16A", "#A9A3D8"];
+  return `<div class="bars">${items.map((i) => { const tot = keys.reduce((a, k) => a + i[k], 0);
+    return `<div class="br"><span>${esc(i.name)}</span><span class="track" style="width:${(tot / max) * 100}%">${keys.map((k, j) => `<i style="width:${tot ? (i[k] / tot) * 100 : 0}%;background:${cls[j]}" title="${k.toUpperCase()}: ${i[k]}"></i>`).join("")}</span><span>${tot}</span></div>`; }).join("")}</div>`;
+}
+function chartsHtml() {
+  const v = state.data.visual, out = [];
+  out.push(`<p class="legend" style="margin:0 0 12px"><span class="c-s1">S1 General 09:00-18:15</span><span class="c-s2">S2 Evening 15:15-00:30 (+1 day)</span><span class="c-s3">S3 Night 00:15-09:30</span></p>`);
+  out.push(`<div class="charts">`);
+  if (v.weeks.length) out.push(card("Who works which shift each week?", "Each bar is one week and each colour is a shift. The number is how many people work it." + (v.partial_weeks ? " A * marks a part-week at the start or end of the month." : ""), stacked(v.weeks, ["s1", "s2", "s3"], { s1: "c-s1", s2: "c-s2", s3: "c-s3" })));
+  if (v.grid.teams.length) out.push(card("Is every team covered each week?", "Each square is one team in one week. Green: the planned number of people. Yellow or red: people are missing on a shift. Blue: more than planned.", gridHtml(v.grid)));
+  if (v.locations.length) out.push(card("Where do people work?", "Days worked in each location, split by shift. One shift-day is one person working one day.", shareBars(v.locations, ["s1", "s2", "s3"])));
+  if (v.nights.length) out.push(card("Are night shifts shared fairly?", "Each bar counts the people with that many night-shift days (the number under the bar). Bars close together mean nights are shared evenly.", stacked(v.nights, ["people"], { people: "c-s3" })));
+  if (v.team_hours.length) { const mx = Math.max(1, ...v.team_hours.map((t) => t.hours));
+    out.push(card("How many hours does each person work?", "Average planned hours per person in each team. A lower number usually means leave or a start part-way through the month.", `<div class="bars">${v.team_hours.map((t) => `<div class="br"><span>${esc(t.team)}</span><span class="track"><i style="width:${(t.hours / mx) * 100}%;background:var(--leaf)"></i></span><span>${t.hours.toFixed(1)}</span></div>`).join("")}</div>`)); }
+  if (v.leave_weeks.length) out.push(card("When is leave taken?", "Leave days in each week of the month.", stacked(v.leave_weeks.map((l) => ({ label: l.label, days: l.days })), ["days"], { days: "c-lv" })));
+  out.push(`</div>`);
+  out.push(`<div class="chart" style="margin-top:14px"><h3>What to look at</h3><p class="small muted">Plain notes about this roster. Every table behind them is in the Excel report.</p><ul class="finds">${v.findings.map((f) => `<li class="${esc(f.level)}"><b>${{ bad: "Blocking", warn: "Worth a look", info: "For your information", ok: "All good" }[f.level] || ""}</b>${esc(f.text)}</li>`).join("")}</ul></div>`);
+  return out.join("");
+}
+function gridHtml(g) {
+  const head = `<tr><th></th>${g.weeks.map((w) => `<th>${esc(w)}</th>`).join("")}</tr>`;
+  const rows = g.teams.map((t, ti) => `<tr><th class="rl">${esc(t)}</th>${g.cells[ti].map((c) => c ? `<td class="st-${esc(c.status)}" title="${esc(c.tip)}">${esc(c.text)}</td>` : `<td class="st-GREY">-</td>`).join("")}</tr>`).join("");
+  return `<table class="grid" aria-label="Team coverage by week">${head}${rows}</table><div class="legend"><span class="st-GREEN">OK as planned</span><span class="st-YELLOW">-1 a little short</span><span class="st-RED">-2 short</span><span class="st-BLUE">+1 extra</span><span class="st-GREY">n/a no target</span></div>`;
+}
+function bindGrid() { /* tooltips are native titles; nothing to bind */ }
+
+/* ---------- roster ---------- */
+function renderRoster() {
+  const r = state.data.roster;
+  const teams = [...new Set(r.rows.map((x) => x.team))].sort(), locs = [...new Set(r.rows.map((x) => x.location).filter(Boolean))].sort();
+  const opt = (a, first) => `<option value="">${first}</option>` + a.map((x) => `<option>${esc(x)}</option>`).join("");
+  $("p-roster").innerHTML = `<div class="rtools"><input type="search" id="rq" placeholder="Search name, ID or team..." aria-label="Search employees" style="min-width:240px">
+    <select id="rt" aria-label="Team">${opt(teams, "All teams")}</select><select id="rl" aria-label="Location">${opt(locs, "All locations")}</select>
+    <select id="rs" aria-label="Shift"><option value="">Any shift</option><option>S1</option><option>S2</option><option>S3</option><option value="LV">Leave</option></select>
+    <span class="muted small" id="rcount"></span></div>
+    <p class="legend" style="margin:0 0 8px"><span class="c-s1">S1 General</span><span class="c-s2">S2 Evening</span><span class="c-s3">S3 Night</span><span class="c-wo">WO Weekly off</span><span class="c-lv">LV Leave</span><span class="st-GREY">NA Not employed / unavailable</span></p>
+    <div class="tablewrap"><table class="roster" id="rtable"></table></div><div style="margin-top:10px" id="rmore"></div>`;
+  let timer = 0;
+  $("rq").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { state.shown = 200; drawRoster(); }, 150); });
+  ["rt", "rl", "rs"].forEach((id) => $(id).addEventListener("change", () => { state.shown = 200; drawRoster(); }));
+  drawRoster();
+}
+function drawRoster() {
+  const r = state.data.roster, q = $("rq").value.trim().toLowerCase(), t = $("rt").value, l = $("rl").value, s = $("rs").value;
+  const rows = r.rows.filter((x) => (!q || `${x.id} ${x.name} ${x.team} ${x.location}`.toLowerCase().includes(q)) && (!t || x.team === t) && (!l || x.location === l) && (!s || x.codes.includes(s)));
+  const days = r.dates.map((d, i) => `<th class="${r.weekdays[i] >= 5 ? "we" : ""}" title="${d}">${+d.slice(8)}<br><span style="font-weight:400">${"MTWTFSS"[r.weekdays[i]]}</span></th>`).join("");
+  const body = rows.slice(0, state.shown).map((x) => `<tr><td class="f1">${esc(x.id)}</td><td class="f2">${esc(x.name)}</td><td>${esc(x.team)}</td><td>${esc(x.location)}</td>${x.codes.map((c) => `<td class="code ${esc(c)}">${esc(c)}</td>`).join("")}<td>${x.days}</td><td>${x.hours}</td></tr>`).join("");
+  $("rtable").innerHTML = `<thead><tr><th class="f1">ID</th><th class="f2">Name</th><th>Team</th><th>Location</th>${days}<th>Days</th><th>Hours</th></tr></thead><tbody>${body || `<tr><td colspan="${r.dates.length + 6}">No employees match.</td></tr>`}</tbody>`;
+  $("rcount").textContent = `Showing ${Math.min(rows.length, state.shown)} of ${rows.length} employees`;
+  $("rmore").innerHTML = rows.length > state.shown ? `<button class="btn" id="more">Show ${Math.min(200, rows.length - state.shown)} more</button>` : "";
+  const m = $("more"); if (m) m.addEventListener("click", () => { state.shown += 200; drawRoster(); });
+}
+
+/* ---------- checks and import report ---------- */
+function issueTable(list, cols) {
+  if (!list.length) return `<p class="muted">Nothing to show.</p>`;
+  return `<div class="tablewrap" style="max-height:360px"><table class="plain"><thead><tr>${cols.map((c) => `<th>${esc(c[0])}</th>`).join("")}</tr></thead><tbody>${list.map((x) => `<tr>${cols.map((c) => `<td>${esc(x[c[1]])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function checksHtml() {
+  const v = state.data.validation;
+  return `<div class="banner ${v.ok ? "ok" : "bad"}"><b class="tagw">${v.ok ? "OK" : "BLOCKED"}</b>The independent validator ran ${v.checks_run} checks: ${v.hard_errors} hard-rule violation(s), ${v.warnings} warning(s), ${v.soft_gap_units} staffing place(s) short. Hard rules must be zero to download a roster.</div>
+    <h3>Hard-rule violations</h3>${issueTable(v.errors, [["Rule", "code"], ["What", "message"], ["Employee", "employee"], ["Date", "date"]])}
+    <h3 style="margin-top:14px">Warnings and soft notes</h3>${issueTable(v.warning_list, [["Rule", "code"], ["What", "message"], ["Employee", "employee"], ["Date", "date"]])}`;
+}
+function importHtml() {
+  const im = state.data.import;
+  return `<div class="kpis"><div class="kpi"><div class="v">${im.total}</div><div class="l">Records read</div></div><div class="kpi t-green"><div class="v">${im.scheduled}</div><div class="l">Scheduled</div></div><div class="kpi t-amber"><div class="v">${im.merged}</div><div class="l">Repeats merged</div></div><div class="kpi t-amber"><div class="v">${im.renumbered}</div><div class="l">IDs renumbered</div></div><div class="kpi t-red"><div class="v">${im.set_aside}</div><div class="l">Set aside</div></div><div class="kpi"><div class="v">${im.teams}</div><div class="l">Teams</div></div><div class="kpi"><div class="v">${im.locations}</div><div class="l">Locations</div></div><div class="kpi t-indigo"><div class="v">${im.restricted}</div><div class="l">With restrictions</div></div></div>
+    ${im.fixes.length ? `<h3>What was fixed</h3><ul>${im.fixes.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+    <h3>Findings</h3>${issueTable(im.issues, [["Level", "severity"], ["Where", "where"], ["Reason", "reason"], ["Suggested fix", "fix"]])}`;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,230 @@
+SHIFTFLOW 3.5 (formerly ShiftSync) - WORKING FLOW
+============================
+
+A. USER-LEVEL FLOW (what the person does)
+-----------------------------------------
+ 1. Start the app:            python -m shiftsync        (add --dark or --light)
+ 2. OVERVIEW (the only landing screen; nothing scrolls vertically, it fills the window)
+      - A single large "Choose workbook" button opens the local-disk file picker. Select the .xlsx.
+        The file is inspected (safety checks) and imported; columns are auto-detected. There is no
+        template button, no column-mapping panel and no validation-result panel. If rows are bad, a
+        short banner says how many were skipped.
+      - Required column: Employee Name + Team. Optional: ID, Location, Phone Number, Allowed Shifts,
+        Fixed Shift, Start/End Date, Active; optional sheets Coverage, Policy, Rotation History, Availability.
+ 3. Top bar: Choose workbook | Leave & fixed shifts | New roster | Settings | Generate Roster | Dark | Help.
+      - Settings (month, year, weekend policy, pooling, rest hours, 48 h weekly cap, solver time).
+        Default: ROSTER_DATE weekend policy (acknowledged), pooling per team, 48 h weekly cap.
+ 4. Click GENERATE. A worker thread runs; progress and Cancel are shown. If no weekend policy was
+    ever chosen, a small dialog asks for it first.
+ 5. After generating, the Overview shows the KPI cards and one row of tabs: Charts (head-count by week, teams, gaps,
+    balance, month, policy), Coverage heatmap, Smart Fix, Workload & fairness. (The per-team shift table was removed in
+    3.4.) Hours = 9.25 h per working day, plus the
+    0.5 h Saturday tail of a Friday S2 (it ends 00:30 on Saturday) so planned hours are exact: no extra work.
+    MONTHLY ROSTER page (nav item 2): frozen name columns, colour+glyph+text-code cells, search/filters (3.5.1: the
+    Groups button and the Month/Week view picker were removed; the whole month is always shown),
+    totals S1,S2,S3,Work,WO,Other,Hours, inspector with phone + planned hours. Double-click a week cell to
+    override (re-validated). There is no Coverage page, Diagnostics button or More-exports menu any more (3.4); Download Excel
+    exports the complete roster, and Settings has a way back.
+    LEAVE & FIXED SHIFTS (top bar): team -> employee -> fixed shift, start/end dates, planned leave.
+      A roster generated earlier becomes STALE. Leave days become LV.
+    NEW ROSTER (top bar): confirms if unsaved, clears import + roster, keeps month and policy.
+ 6. Coverage and fairness: the Overview tabs (heatmap: click a cell for required / assigned / eligible people; Workload & fairness).
+    SMART FIX tab: verified, ranked moves for short shifts. Tick the boxes (or select rows) and press Apply ticked, or press
+    Apply all compatible. The work runs in the background; a banner stays on screen with the shortage before and after and how
+    many moves were skipped because an earlier move already helped. Undo is on the Monthly Roster (Ctrl+Z). The table scrolls
+    sideways, so long explanations are never cut off. Pressing it again starts the next round.
+ 7. Validation: hard errors block export. Soft target gaps and warnings need a tick-box
+    acknowledgement.
+ 8. EXPORT: choose a file name. Output has 10 sheets and the carry-forward history.
+    The app refuses to overwrite the input file.
+ 9. NEXT MONTH: open the exported file as the new input, pick the next month, generate.
+    Continuity comes from the Rotation History sheet.
+
+B. DATA FLOW (what the code does)
+---------------------------------
+  .xlsx
+    -> excel/safety.py        ZIP, macro, external link, DOCTYPE, size, formula checks
+    -> excel/reader.py        sheet detection, header mapping, per-row parse (RowIssue list)
+    -> excel/normalizer.py    text/date/bool/list normalisation
+    => ImportResult(employees, coverage, history, policy hints, errors, sha256)
+
+  GenerateRequest(employees, year, month, policy, coverage, history)
+    -> policy.problems()                       explicit weekend choice etc.
+    -> scheduling/calendar_utils.py            MonthInfo (days, Monday-weeks)
+    -> scheduling/diagnostics.py               policy conflict diagnostics (pre-solve)
+    -> domain/roster.py build_groups()         pools by (team, location) or team
+    -> scheduling/rotation.py is_simple_case() simple?  yes -> round_robin()
+                                                          no  -> optimization.solve_group()
+    -> scheduling/builder.py                   weekly shifts -> day cells (S2A/XO/WO/LV/NA)
+    -> scheduling/validator.py                 independent re-derivation of every rule
+         (round-robin result failed? -> fall back to CP-SAT for that pool, validate again)
+    => GenerationResult(roster, report, diagnostics, timings)
+
+  Session (services/session.py) holds import + roster + report; stale / can_export / unsaved
+  are computed from snapshots, not stored flags.
+
+  export_roster()
+    -> excel/writer.py        write-only workbook, 10 sheets, strings forced to text
+    -> temp file in destination folder
+    -> verify_roster_file()   re-open and run the validator on the file itself
+    -> os.replace()           atomic move into place
+
+C. THREADING
+------------
+  GUI thread: all widgets. Worker QThread: import / generate / export. Results return by
+  Qt signals into bound @Slot methods of MainWindow (lambdas in workers segfault in
+  PySide6 - do not reintroduce them). Cancel = threading.Event polled by CP-SAT callback.
+
+D. SHEETS IN THE EXPORT
+-----------------------
+  1 Roster                 employee x day grid (status codes)
+  2 Team Summary           per team/location/shift counts
+  3 Employee Rotation      week-by-week shift per employee
+  4 Assignment Detail      one row per employee-day with times
+  5 Shift Timings & Policy shift definitions and policy chosen
+  6 Validation & Exceptions  hard errors, warnings, soft gaps, overrides
+  7 Employees              input roster (re-importable)
+  8 Rotation History       carry-forward for next month
+  9 Coverage               coverage rules in force
+ 10 Policy                 full policy snapshot incl. weekend acknowledgement
+
+
+
+E. V3.0 ADDITIONS (what the person does now)
+---------------------------------------------
+ 1. Upload: Choose workbook or drag the .xlsx onto the window. A summary line and "Validation report" appear at once.
+ 2. Generate: one click (defaults pre-applied). Stay on Overview: KPI cards, coverage heatmap, Smart Fix, fairness.
+ 3. Download Excel: top bar or Ctrl+S.
+ Fixing shortages: Overview -> Smart Fix -> tick items -> Apply ticked (or Apply all compatible). Each change is re-validated;
+ items that no longer help or would break a hard rule are skipped and counted.
+ Editing: Monthly Roster -> select cells -> right-click -> Set week to S1/S2/S3 | Mark leave | Remove leave | Copy | Paste.
+ A refused edit shows the exact rule and changes nothing. Ctrl+Z / Ctrl+Y undo and redo (50 steps, in memory only).
+ Leave: "Leave..." dialog (search people, pick dates, Preview impact, Apply). Done in place; if the hard rules refuse that (e.g. a
+ whole week off breaks rotation continuity) only the affected team is rescheduled and the rest of the roster is untouched.
+ What-if: Overview -> What-if... -> choose a scenario -> Run (runs on a copy) -> read the comparison -> Apply to roster (optional).
+ Next month: top bar "Next month" -> review the status message -> Generate.
+ Exports: Download Excel (complete); Monthly Roster -> More exports (filtered view, workforce summary, coverage report, exceptions).
+ Errors are shown in plain language; a technical log without employee data is kept in ~/.shiftsync/diagnostics.log.
+
+
+
+F. V3.1 ROSTER LIFECYCLE (what the person does now; this replaces the top-bar description in A.3 and E)
+------------------------------------------------------------------------------------------------------
+ The screen follows the session state (Session.roster_state): none -> imported -> generated | historical.
+  none        Overview: one big "Choose workbook". Top bar: month + Generate Roster (disabled).
+  imported    Overview: "ready for <month>", import summary, Validation report. Top bar: Change file, Generate Roster.
+  generated   Top bar: Unsaved/Saved/Modified badge, New Roster v, Regenerate, View Monthly Report, Export v.
+  historical  Same as generated, for a roster opened from "Saved rosters v"; a banner says it is a saved roster.
+ NEW ROSTER menu:  Generate for Next Month | Generate for a Different Month... | Generate Using a New Excel File... |
+                   Regenerate Current Month.
+   - Next month / different month: Session.plan_month(y, m) keeps employees, restrictions and policy, drops leave that has
+     already passed and takes the rotation history from the roster of the month before (the one on screen, else a saved one).
+     No such roster -> rotation starts fresh and the dialog / status line says so. Then Generate runs automatically.
+   - New Excel file: pick file, confirm, import, generate for the month selected in the top bar.
+   - Regenerate: same employees/month; approved manual changes (overrides) are re-applied when they still pass the rules
+     (the rest are reported). The previous roster goes onto the Undo stack. A failed run changes nothing on screen.
+ SAFETY DIALOG (before anything replaces an unsaved/modified roster, and on closing the app):
+   Save to saved rosters | Export Excel... | Continue without saving | Cancel.
+ SAVED ROSTERS (services/history_store.py): ~/.shiftsync/history/YYYY-MM.json (SHIFTSYNC_HOME overrides), atomic write,
+   replaced files archived to archive/ (newest 5 per month), a different roster for the same month needs confirmation,
+   unreadable files are listed and never deleted. Opening re-runs the independent validator. Exporting a roster also saves it.
+ MONTHLY REPORT (services/report.py, ui/widgets/report_dialog.py): built from the roster + validation report, cached in the
+   session until the roster changes; per-employee figures are memoised by (employee, cells) so an edit recomputes only
+   the changed people. The window refreshes itself after every change. Filters: location, team, shift, week.
+   Since 3.4 the window is VISUAL: build_visual(report, roster, filter) turns the same tables into chart data (verdict, five
+   tiles, shift mix by week, team x week coverage grid, location split, hours per team, night-shift fairness, leave by week,
+   this-vs-last-month tiles, plain notes). Charts with nothing to show (no leave, no previous month) are not drawn. The full tables
+   are in the Excel report. Widgets: ui/widgets/report_charts.py.
+ EXPORT menu: Monthly Roster (10 sheets) | Monthly Analytical Report | Complete Roster and Report. Filenames
+   ShiftSync_Roster_YYYY_MM.xlsx, ShiftSync_Report_YYYY_MM.xlsx, ShiftSync_Roster_and_Report_YYYY_MM.xlsx.
+   Report workbook sheets (empty ones are not written): Monthly Summary (+ previous-month comparison if available), Employee
+   Roster (complete only), Location Analysis, Shift Analysis, Weekly Analysis, Employee Summary, Leave Summary,
+   Coverage and Exceptions, Rotation History. Written atomically and re-opened for verification.
+ Threading: exports run on a worker; opening/saving history and building the report run on the GUI thread (about 0.2 s at
+   1,000 employees, 1-2 s at 10,000: see README section 9).
+
+G. V3.1.1 VISUAL REFRESH (no behaviour change)
+----------------------------------------------
+ Buttons are coloured by meaning (objectName -> role in ui/theme.py, each with hover / pressed / focus / disabled shades):
+   primary    teal, filled         Generate Roster, Choose workbook
+   secondary  teal tint            New Roster, Change file, Edit selected, Validation report
+   info       indigo tint          View Monthly Report, What-if
+   success    emerald, filled      Export, Download Excel (the finishing action)
+   warn       amber tint           Regenerate, Leave
+   danger     coral tint           (diagnostic export, offered by the generation-failure dialog)
+ Tinted buttons fill with the solid colour on hover. KPI cards have a left accent by meaning (tone property). The Saved /
+ Unsaved / Modified badge is emerald / amber / indigo. A 3 px gradient under the top bar is the shift arc (S1, S2, S3 colours).
+ Monthly Roster shows a legend (S1 General, S2 Evening, S3 Night, Weekly off, Leave) in the grid's own colours.
+ Light and dark share the same roles; all colours are defined once in theme.py.
+
+H. V3.2.0 NAME, LOGO AND HOVER
+------------------------------
+ The app is called ShiftFlow ("Rosters that flow"). The sidebar shows the logo, the name and the tagline. The logo is three
+ flowing ribbons (S1 sky, S2 amber, S3 violet) on a teal-to-aqua tile; the same three colours form the arc under the top bar.
+ Hover: buttons change shade (see G), KPI cards that open a drill-down highlight, list / tree rows and table headers highlight,
+ legend chips show shift times, and clickable controls show a pointing hand. Exports are named ShiftFlow_<kind>_YYYY_MM.xlsx.
+
+I. V3.3 AGENTS AND ASSISTANT (rule-based, offline, no AI; details in docs/AGENTS.md)
+-------------------------------------------------------------------------------
+ Sidebar "Assistant" (Ctrl+J) opens a side panel: Leave desk | Pre-flight check | Month autopilot buttons, a chat, suggestion buttons.
+  Leave desk   paste lines -> services/agents.parse_leave_requests -> table of understood requests + list of unusable lines
+               -> Preview impact (insights.leave_impact) -> Apply: agents.apply_leave_requests in a background worker; ONE Undo step;
+               in-place edit validated together, else only the affected teams are recalculated, else nothing changes.
+  Pre-flight   background worker -> agents.preflight (validation report + cached dashboard figures + cached fairness); never runs
+               Smart Fix itself (minutes at 10,000 people); buttons: Regenerate, Open Smart Fix, See details, Save, Export.
+  Autopilot    dialog (steps, folder, options) -> confirm_discard -> next_month_plan -> generate -> _autopilot_continue:
+               pre-flight (stops if blocked) -> save_to_history (never replaces a different saved roster) -> soft-gap acknowledgement
+               if needed -> export_monthly("complete") to a unique file name -> summary. A failed generation stops it.
+  Chat         services/assistant.Assistant.reply(text) -> Reply(text, [Action]); the main window runs an Action only when its
+               button is pressed (MainWindow._assistant_do). Answers use the session cache (cleared by every edit).
+
+J. V3.3.1 FIX ALL & GENERATE (import problems)
+-------------------------------------------------------------------------------
+ A workbook with import errors no longer stops at a pop-up. The Overview "ready" page shows what was found (for example
+ "11 duplicate ID(s)") and ONE button, "Fix all & Generate" (the top-bar Generate button changes to the same label). One click:
+   1. services/repair.fix_import repairs a copy of the import result (the Excel file is never touched):
+        - same ID, same name/team/location  -> merged into the first row;
+        - same ID, different person         -> kept, new unique ID (E101 -> E101-2, never colliding with an existing ID);
+        - any other row-level error         -> row set aside and listed ("Set aside (not scheduled): <reason>");
+        - file-level errors (no header row, no employees) cannot be repaired and are still reported.
+   2. the roster is generated from the repaired list.
+ Every action is a "Fixed." / "Set aside" line in the validation report, the import summary still counts duplicates and invalid
+ rows, and the dashboard banner says how many problems were fixed.
+
+K. V3.4 CHANGES AT A GLANCE
+-------------------------------------------------------------------------------
+  Smart Fix apply fixed (background job, persistent result banner, ticked or selected rows, sideways scroll).
+  Removed: Overview Team shifts table; Monthly Roster Coverage details, Diagnostics and More exports; the Coverage page.
+  Assistant: Clear chat. Monthly Report: visual (verdict, tiles, small charts, plain notes), Excel report unchanged.
+  Where the agents sit and how a request flows through the code: docs/ARCHITECTURE.md; key functions: docs/KEY_MODULES.md.
+
+L. WEB EDITION (3.5) - UPLOAD, GENERATE, DOWNLOAD IN A BROWSER
+-------------------------------------------------------------------------------
+  1. Open the site, choose or drop the .xlsx, pick the month and year, press Generate roster.
+  2. The server repairs repeated IDs the same way "Fix all & Generate" does, generates the roster and validates it independently.
+  3. The page shows the verdict, KPIs (click one to see the rows behind it), the visual report charts, the roster, the checks and the import report.
+  4. Download the roster workbook, the report, or both. If soft staffing gaps exist, tick the confirmation first; hard violations block the roster download.
+  Nothing is stored on the server and the workbook is re-sent for each download. Limits and deployment: docs/WEB_EDITION.md.
+
+M. TRY EVERY FEATURE WITH THE SCENARIO WORKBOOKS (3.5)
+-------------------------------------------------------------------------------
+  samples/scenarios/ has 34 workbooks named for what they test (for example 10_Coverage_Target_Too_High.xlsx). Choose one, pick the month the
+  guide names, press Generate. docs/ShiftFlow_Scenario_Guide.pdf gives, per file: its function, its inputs, the month, and the measured outcome.
+  Some files are meant to be refused or repaired (11, 23, 29, 16, 17); that is the feature being shown.
+
+N. LOOK AND FEEL (3.5)
+-------------------------------------------------------------------------------
+  Canopy theme: forest navigation, sage page, green main buttons; S1 river blue, S2 sun amber, S3 dusk violet everywhere (grid, charts, legend).
+  Logo: three leaves turning around one centre, one per shift. Light and dark themes, the web page and the installer icon all use it.
+  Nothing about the workflow changed: choose the workbook, pick the month, Generate, then review and Export.
+
+O. 3.5.1 - MONTHLY ROSTER TOOLBAR AND BUTTON CHECK
+--------------------------------------------------
+ - Monthly Roster toolbar: Team, Location, Shift filters and Search only. No Groups dialog, no Month/Week view picker.
+ - tests/gui/test_buttons.py clicks every visible button and menu item on every screen, in the empty, imported and
+   generated states, plus the Overview tabs, the assistant panel and the Monthly Report window. Dialogs are answered
+   Cancel, so nothing is written. The test fails on an unconnected control or any error.
+ - Packaging: pyinstaller packaging/shiftflow.spec --noconfirm (entry script packaging/launcher.py).
+   Check any install or build with:  python -m shiftsync --self-test   or   ShiftFlow --self-test
+   (6 steps: read sample, generate with rotation, generate with leave via CP-SAT, leave shown, validation, export).
+ - Deployment steps for the desktop build and Vercel: docs/DEPLOYMENT.md.

@@ -1,0 +1,312 @@
+SHIFTSYNC 2.0 - ALGORITHM NOTES (deep reference)
+=================================================
+Version 2.0.0, rules version 2.0-rules-1. Offline only: no AI, no network, no database.
+Source of truth is the code; file names below are relative to shiftsync/.
+
+0. SCOPE
+--------
+One calendar month at a time. The only input is an .xlsx workbook; the only output is
+an .xlsx workbook. The roster is a table employee x day, each cell holding a status
+code: S1, S2, S3, S2A, WO, LV, NA, XO.
+
+Shift definitions (domain/shift.py, timezone Asia/Kolkata by default):
+  S1  General  09:00 - 18:15
+  S2  Evening  15:15 - 00:30 (+1 day)
+  S3  Night    00:15 - 09:30
+  S2A Friday alternate S2: starts 15:15, ends 23:45 (same day)
+  WO  weekly off (Saturday/Sunday)    LV  approved leave
+  NA  not employed / inactive         XO  approved exception off (Friday S2 exemption)
+
+1. CALENDAR (scheduling/calendar_utils.py)
+------------------------------------------
+- Days in month come from calendar.monthrange, so 28, 29 (leap) and 30/31 are exact.
+  Leap rule: divisible by 4, except centuries not divisible by 400 (2100 is not leap).
+- A "Monday-week" is a Monday..Sunday block. The first and last blocks of a month may be
+  partial. Each employee gets ONE shift per Monday-week; every working day of the week
+  that falls inside the month uses it.
+- week_index(monday, anchor) = (monday - anchor).days // 7. Anchor is a Monday.
+  AnchorStrategy.ABSOLUTE uses 2020-01-06 (so a given calendar week has the same index
+  in every run, which is what makes months stitch together). BASE_MONDAY uses the
+  Monday of the first week of the scheduled month (useful for ad-hoc, non-continuing runs).
+- Weekend days are WO. Under the strict weekend policy no work shift may spill into a
+  Saturday (see section 5).
+
+2. WEEKLY ROTATION MODEL
+------------------------
+Rotation is S1 -> S2 -> S3 -> S1 ... advancing one step per Monday-week.
+Round robin (scheduling/rotation.py):
+  pools      = employees grouped by team only (default)  [PoolBy.TEAM]
+               or by (team, location)                  [PoolBy.TEAM_LOCATION]
+  members    = sorted by Employee.sort_key (stable, deterministic)
+  phase(i)   = i mod 3   (member index inside the pool)
+  shift(i,w) = (phase(i) + week_index(w)) mod 3
+So a pool of n people is spread over the three shifts as evenly as integers allow
+(counts differ by at most 1) and every person moves to the next shift every week.
+Example, pool of 7, three consecutive weeks (counts S1/S2/S3):
+  week A: 3/2/2   week B: 2/3/2   week C: 2/2/3   -> each person sees S1,S2,S3 in turn.
+Overflow: when n mod 3 != 0 the extra people exist in every week; allocation.py
+balanced_counts(n) = (ceil, ...) puts remainders on the first shifts; policy.overflow_shift
+(default S3) names the shift allowed to carry surplus under coverage rules.
+
+When is round robin allowed? is_simple_case() is True only if ALL hold:
+  - no explicit coverage targets/limits are defined,
+  - not (STRICT_CALENDAR and FridayMode.NONE),
+  - nobody has a restriction (fixed shift, allowed-shift list, leave, start/end date).
+Strategy.AUTO uses round robin when simple; the result is ALWAYS passed through the
+independent validator and, if it fails, the pool is re-solved with CP-SAT.
+Strategy.ROUND_ROBIN / Strategy.CP_SAT force an engine; ROUND_ROBIN refuses non-simple input.
+
+3. HISTORY / CARRY-FORWARD (domain/policies.py RotationHistory, services/analytics.py)
+--------------------------------------------------------------------------------------
+Rotation History sheet stores, per employee, the last shift worked, its week Monday and
+cumulative week counts per shift. On the next month:
+  - reconcile_history() aligns each employee's phase so that the first new week is the
+    successor of the last recorded week (S1->S2, S2->S3, S3->S1),
+  - a week that was partial last month and continues this month is counted ONCE,
+  - a history record dated AFTER the Monday of the new month's first week is rejected as
+    a conflict (you would be scheduling a past that has not happened yet),
+  - next_history() writes the carry-forward rows into the exported workbook.
+The exported workbook is therefore directly usable as next month's input.
+
+4. CP-SAT MODEL (scheduling/optimization.py)
+--------------------------------------------
+One independent model per pool.
+Variables: x[e,w,s] in {0,1} for each employee e, Monday-week w, shift s in {S1,S2,S3}.
+Day cells are derived, never modelled (keeps the model small: ~3 * n * 5 variables).
+Hard constraints:
+  H1  exactly one shift per employee per active week (unless fully LV/NA/XO that week)
+  H2  allowed-shift lists and fixed shifts
+  H3  STRICT_CALENDAR: S2 forbidden in any week containing a Friday unless Friday mode
+      is ALTERNATE (cell becomes S2A) or EXEMPT (cell becomes XO)
+  H4  no repeat of the same shift in consecutive weeks (STRICT_CYCLE) - or, in
+      FLEXIBLE_FAIR, only as a penalised deviation, except employees listed in
+      policy.repeat_exceptions who may repeat freely
+  H5  minimum rest hours between consecutive working days (default 11 h, organisational)
+      computed from real intervals via interval_for/elapsed_hours (timezone aware)
+  H6  max weekly hours if configured
+  H7  coverage hard minimum / maximum per (team, location, date/week/default)
+Objective, solved LEXICOGRAPHICALLY (each stage is solved to proven optimum, then fixed
+as a constraint before the next stage, so earlier priorities can never be traded away):
+  1. coverage deficit S1, 2. deficit S2, 3. deficit S3 (soft target shortfall)
+  4. excess in non-overflow shifts
+  5. rotation deviations (FLEXIBLE_FAIR only: weeks that do not follow S1->S2->S3)
+  6. fairness: per shift, (max - min) of total weeks across the pool
+  7. tie-break: distance to the round-robin pattern (deterministic, stable output)
+Solver parameters: num_workers by cores, random_seed = policy.seed, deterministic mode
+when policy.deterministic, linearization_level = 2 (needed for fast proof of the
+rotation stage - level 1 only reached FEASIBLE), time budget per stage = share of
+policy.solver_time_limit_s, secondary stages capped at min(share, max(1, 0.25*limit)).
+Cancellation: a threading.Event is polled through a solution callback; the UI Cancel
+button sets it and the job ends with status CANCELLED and no partial roster.
+Result status is one of OPTIMAL, FEASIBLE (time limit hit, gap reported), INFEASIBLE,
+CANCELLED. FEASIBLE is shown to the user as such, never as "optimal".
+
+5. WEEKEND POLICY (the explicit-selection conflict)
+---------------------------------------------------
+Friday S2 ends at 00:30 on SATURDAY, but Saturday is a weekly off. The app never
+decides this silently; generation is blocked until the user selects one:
+  STRICT_CALENDAR  Saturday is WO for every shift. A person in S2 on Friday would work
+                   into Saturday, which is forbidden, so one of Friday-mode options is
+                   required:
+                     NONE       S2 is impossible in weeks that contain a Friday
+                                (diagnosed up-front; round robin refused)
+                     ALTERNATE  Friday cell = S2A (ends 23:45), so nothing spills
+                     EXEMPT     Friday cell = XO (approved exception off)
+  ROSTER_DATE      Roster date is the shift START date; the 00:30 Saturday tail is
+                   accepted. Needs acknowledge_roster_date_carryover = True
+                   (UI checkbox, recorded in the Policy sheet and the validation report).
+policy_conflict_diagnostics() (scheduling/diagnostics.py) raises these before solving.
+
+6. INFEASIBILITY DIAGNOSTICS
+----------------------------
+If CP-SAT proves INFEASIBLE, diagnose_infeasible() re-solves a RELAXED model in which
+each hard-constraint family has a violation variable with a big cost, then reports which
+families had to be violated and by how much, mapped to plain-language advice. Known case:
+STRICT_CYCLE with fixed quotas (e.g. 4/3/3 head-count every week) is provably infeasible
+because a pure cycle changes the head-count per shift each week; the message names
+STRICT_CYCLE, "4/3/3" and the remedy FLEXIBLE_FAIR. Soft gaps (targets missed but legal)
+are reported separately as SoftGap rows and must be acknowledged before export.
+
+7. INDEPENDENT VALIDATOR (scheduling/validator.py)
+--------------------------------------------------
+validate_roster() does not use the solver's variables. It re-reads the day cells and
+re-derives: one shift per week, weekend/WO placement, Friday rule, allowed shifts, leave
+and employment dates, rest gaps between actual datetime intervals, weekly hours, coverage
+min/max per day, rotation order and repeats vs history, and counts. Exporting is blocked
+while hard errors exist. Warnings and soft gaps need acknowledgement. The same validator
+is run against a re-opened exported file (services/export.py verify_roster_file) so the
+file on disk is checked, not the in-memory object.
+
+8. EXCEL SAFETY (excel/safety.py, excel/reader.py)
+--------------------------------------------------
+Input: must be a ZIP with a sane member count/size and compression ratio, no macros
+(vbaProject), no external links, no DOCTYPE in XML (parsed with defusedxml), row/column
+limits, formula cells rejected (data_only is not trusted), strings that start with "="
+rejected. Normalisation trims, case-folds keys (norm_key), parses dates/yes-no/lists.
+Output: write-only workbook, every string cell forced to data_type 's' plus quotePrefix
+so Excel never interprets a name as a formula; saved to a temp file, re-opened and
+verified, then os.replace()d into place; refuses to overwrite the input file.
+
+8b. PER-PERSON ADJUSTMENTS
+-------------------------
+Employee.fixed_shift, start_date, end_date and leave_dates are hard constraints (round robin is not used when
+any exist: is_simple_case() sends the pool to CP-SAT). Leave days are LV, days outside employment are NA, a fixed
+shift keeps that person on one shift every week and removes them from the rotation. Edits are made through
+Session.update_employee(); Session.is_stale compares the employee list used for the last generation, so any
+change forces a regeneration before export. The export writes Leave Dates (ranges) so leave round-trips.
+
+9. OVERRIDES (services/generate.py apply_override)
+--------------------------------------------------
+A manual change of one employee/week shift is applied to the roster, re-validated, and
+recorded as an Override (shown in the export). If the override creates a hard error it is
+rejected; if it creates a warning the user must confirm. Session marks the roster
+"stale" if month or policy changed after generation (computed by snapshot comparison).
+
+10. COMPLEXITY / PERFORMANCE
+----------------------------
+Round robin: O(n log n) (sorting) + O(n * weeks) cells; validator O(n * days).
+CP-SAT: ~15n binary variables per month, pools solved independently so the model never
+grows with total headcount, only with pool size. Measured numbers: docs/BENCHMARKS.md.
+
+11. KNOWN, ACCEPTED LIMITS
+--------------------------
+- FLEXIBLE_FAIR without repeats cannot keep a fixed 4/3/3 head-count every single week
+  with all overflow on one shift; targets become soft gaps that you must acknowledge.
+- Fairness is measured in weeks per shift over the history window held in the workbook,
+  not in hours or in preference satisfaction.
+- Rest hours and weekly-hour limits are organisational settings, NOT a legal claim for
+  any jurisdiction. Check local labour law separately.
+- Export is always the full roster, never a filtered view.
+- No multi-month optimisation: continuity is by carry-forward, month by month.
+
+
+12. PLANNED HOURS (v2.3.0)
+  S1, S2, S3 are each 9.25 h. A Friday S2 ends 00:30 on Saturday, so it carries a 0.5 h Saturday tail;
+  S2A ends 23:45 and has none. Planned hours per person = 9.25 x working days; the Saturday tail is part of
+  that 9.25 h (reported separately as sat_tail), so nobody is planned beyond shift length: no extra work.
+  Totals: shift.nominal_hours / saturday_tail_hours -> analytics.employee_totals(hours, sat_tail).
+  The 48 h weekly cap (H6) is checked by the independent validator against these hours.
+
+
+13. V3.0 DECISION-SUPPORT LAYER (services/ops.py, insights.py, whatif.py)
+  All of it sits ABOVE the unchanged engine; the validator stays independent and remains the only authority on hard rules.
+  Edits: apply_changes / apply_leave / apply_edit rebuild the affected employees' day codes from week shifts (builder.build_codes)
+    and validate the whole roster once. A candidate with any hard error is discarded (all-or-nothing).
+  Incremental scheduling: regenerate_affected() re-runs the engine for the TEAMS containing affected employees only (a team is
+    the safe unit: neither pooling mode borrows across teams), keeps every other employee's cells byte-for-byte, then re-applies
+    earlier manual overrides one by one (dropped ones are reported) and validates the merged roster.
+  Smart Fix: for each (pool, week, shift) with a soft shortage, candidates are same-pool people eligible for that shift whose
+    current shift is above its own target that week. Each is verified with apply_changes; it is kept only if there are zero hard
+    errors AND total shortage units strictly drop. Ranking keys, in order: resulting shortage units, fewest weeks already on the
+    target shift (history included), lowest planned hours, employee id (deterministic tie-break). No scores are displayed.
+  Coverage heatmap: per pool x shift x (week | date). required = explicit rule or balanced_counts(available); None => grey
+    ("cannot be evaluated"). red = hard min/max violated or shortage > minor_gap; yellow = 1..minor_gap short; blue = above
+    required + excess_margin; green otherwise. Thresholds are user-adjustable; defaults 1 and 0.
+  Fairness: peers = people without fixed shift / restrictions / leave / part-month dates; they are compared on hours, night (S3)
+    weeks including history, and longest consecutive run; restricted people are explained, not flagged.
+  What-if: the scenario is applied to COPIES of employees/coverage and run through regenerate_affected (or apply_changes for a
+    temporary shift change); compare_rosters reports new/resolved shortages, changed cells, hours and error counts. The approved
+    roster changes only on an explicit apply, which is one Undo step.
+  Hours: planned hours = 9.25 h per working day. The Friday-S2 half hour after midnight is INSIDE the 9.25 h (elapsed 15:15 -> 00:30
+    = 9 h 15 min), never added on top; leave and non-employed days contribute nothing. One implementation (shift.nominal_hours)
+    feeds dashboard, roster grid, inspector, KPIs and the export, so they cannot disagree.
+
+
+14. V3.1 MONTHLY REPORT AND SAVED ROSTERS (services/report.py, serialize.py, history_store.py)
+---------------------------------------------------------------------------------------------
+Single calculation. build_report(roster, validation_report, prev, filter, memo) returns plain tables (Report/Section/Table);
+the report window and the report workbook render the same tables, so they cannot disagree. Nothing is hard-coded: every figure
+comes from the roster cells, the coverage requirements and the validator output. Cross-checks in tests: employee rows equal
+analytics.employee_totals, shift sums equal a direct count of the cells, required/assigned/shortage equal analytics.coverage_rows.
+ - Per-employee facts: one pass over the month gives, per Monday-week, shift-days by shift, WO, LV and hours (shift.nominal_hours,
+   the same 9.25 h source as everywhere else). Whole-month figures are sums of the weeks inside the filter, so the week filter and
+   partial weeks need no special case. Facts are memoised per (employee, cell codes): an edit recomputes only changed people.
+ - Required vs assigned: coverage_rows() weekday rows with a target. When no explicit coverage sheet exists the balanced default
+   target is used and the report says "against the balanced default target". With pooling per team the requirement is per team,
+   so location-level shortages are shown as n/a and the team table carries them; a location filter on such a report shows n/a
+   for shortages instead of inventing a split.
+ - Scheduling exceptions = hard errors + warnings + rotation exceptions (validator) + approved manual overrides. Soft target gaps
+   are listed in Compliance but not counted as exceptions. Compliance groups by validator code: NOT_ELIGIBLE/XO/S2A -> shift
+   restriction, ROTATION_*/WEEK_MIXED/HISTORY_LOCK -> rotation, MAX_WEEKLY_HOURS/MIN_REST/OVERLAP -> working hours,
+   COVERAGE_* -> staffing. Errors are "Hard rule"; everything else is "Soft / advisory".
+ - Rotation continuity (comparison): for each person present in both months, last observed week of the previous month versus
+   first observed week of this one: same Monday-week = continued; next shift in S1->S2->S3 = followed the cycle; same shift in a
+   different week = repeated; anything else = other.
+ - Weekly rotation changes: a person whose shift differs from their previous observed week (for the first week: the history record).
+Saved rosters. serialize.py encodes a roster as JSON with a whitelist registry (Employee, SchedulingPolicy, CoverageRule/Table,
+HistoryRecord/RotationHistory, SolverInfo, Override and the enums); nothing else can be decoded, there is no pickle and no eval.
+str-based enums must be tagged before the plain-string case (otherwise Shift.S1 is stored as "S1" and comes back as a str; a test
+asserts the types). MonthInfo and groups are rebuilt from year/month/employees/policy rather than stored. Each month's file also
+stores the rotation history the next month continues from. A loaded roster is re-validated; if the rules changed since it was
+saved the validator is the authority, not the file. Saves are atomic; replaced files move to archive/.
+Session semantics: save_state is Saved only while the working roster object IS the saved object, so Undo back to it reads Saved.
+Regeneration of the same month pushes the previous roster to Undo and re-applies overrides that still validate.
+Limits: history saves/opens and report builds run on the GUI thread (1,000 employees: 0.1-0.2 s; 10,000: 1-2 s).
+
+15. V3.1.1 VISUAL REFRESH
+The scheduling rules, validator and report maths are unchanged. Only ui/theme.py (tokens, colour roles, stylesheet) and the
+widgets that choose a role (objectName) or tone changed. Shift cell colours still come from Tokens.cells, so grid, heatmap,
+charts and the new roster legend always agree. Contrast: text on solid role colours is white (dark ink on amber); soft tints
+use dark text of the same hue. Tests: tests/gui/test_gui.py (button roles, legend, theme toggle).
+
+16. V3.2.0 RENAME
+Display name only: ShiftSync became ShiftFlow. Package name, ~/.shiftsync folder, SHIFTSYNC_HOME and the saved-roster format are
+unchanged, so older saved rosters open as before. No rule, solver or validator change.
+
+17. V3.3 AGENTS AND ASSISTANT (services/agents.py, services/assistant.py)
+No scheduling, validation or solver change. Everything is deterministic and offline.
+Leave parser: per line, (1) find people - IDs and full names by one compiled alternation (longest first), then name words that
+identify exactly one person; (2) blank those spans and find dates with ordered patterns (ISO, day-first numeric, "d Mon to d Mon",
+"d-d Mon", "Mon d-d", "d Mon", "Mon d", bare "d-d" / "d" = month being planned); (3) group neighbouring dates; (4) walk people and
+date groups in text order - a date group belongs to the people before it, leading dates apply to everyone on the line, a trailing
+person shares the line's dates. Weekend and out-of-month days are dropped WITH a note; unreadable lines become issues.
+Cost is linear in lines; an index (id, name, name word) keeps 10,000 people at 0.19 s for 200 lines.
+Apply: all adds and removals through Session.apply_edit (validated together, one Undo step); fallback Session.apply_leave_smart.
+Pre-flight: reads ValidationReport, insights.kpis and insights.fairness (both cached per roster version in Session._cache, cleared
+by every change). Smart Fix is only reported if its cache entry exists, because it validates the whole roster once per candidate
+(~120 validations): minutes at 10,000 people.
+Assistant: ordered keyword/regex intents over the open roster; replies come from the same cached KPIs as the dashboard.
+Leave typed in chat computes the impact only up to IMPACT_LIMIT=150 employees (two validations plus a Smart Fix search).
+
+18. V3.3.1 IMPORT REPAIR (services/repair.py)
+Reader: _assign_ids_and_dedupe still refuses to merge people (error per repeated ID) but now also returns the rejected rows in
+ImportResult.rejected_duplicates so a repair can act on them. ImportResult.fixable = row-level errors exist or rejected duplicates exist.
+fix_import(imp) works on a copy: for each rejected row, same person = equal norm_key(name, team, location) -> merge into the first
+row (the first row's values win); otherwise new id = '<id>-k' with the smallest k >= 2 not in use. Other row errors (row > 0) become
+WARNING 'Set aside (not scheduled): ...' and the row stays out of the roster. Errors with row == 0 are left as errors.
+No scheduling rule is changed; the repaired list goes through the normal generation and independent validation.
+
+19. V3.4 VISUAL REPORT AND SMART FIX APPLY (services/report.py, ui/widgets/report_dialog.py, insight_views.py)
+-------------------------------------------------------------------------------------------------------------
+No scheduling rule changed. build_visual(rep, roster, flt) derives chart data from the Report tables (weekly, shift_summary,
+location_summary, employees, comparison, compliance) and from insights.heatmap for the team x week grid: the grid cell of a team and
+week is the worst status among that team's shifts that week, with the same thresholds and colours as the Overview heatmap, so the two
+cannot disagree. Verdict: bad if the validator reports any hard error (rep.hard_count > 0), attention if any finding is of the 'worth a look' kind (for example
+short shifts), otherwise ok. Findings are the validator warnings and soft notes grouped by code ("(+n similar)"), manual
+overrides, leave days and, when a previous month exists, rotation continuity and people who joined or left. Leave and
+comparison cards are hidden when empty.
+Smart Fix apply: SmartFixView._apply(picked) runs insights.apply_recommendations plus validate_roster in a CallWorker; the roster is
+replaced only if it is unchanged since the job started (otherwise the result is discarded and the user is told), as one Undo step.
+apply_recommendations still re-validates each candidate against the roster as it would be after the earlier ones, so a move that no
+longer helps is skipped and counted. No hard rule is relaxed.
+
+
+Web edition: shiftsync_web.pipeline.run(data, name, year, month) writes the upload to a temporary folder, calls the same inspect/import code,
+auto-applies repair.fix_import when every error is repairable, builds the request with Session, caps the CP-SAT time at SOLVER_SECONDS and calls
+generate_roster. The independent validator then runs inside generate_roster as on the desktop. The temporary folder is removed before the response
+returns. No rule, threshold or default differs from the desktop app; only the limits (800 employees, 4 MB, 6 s solver) are web-specific.
+
+Scenario samples: samples/scenarios/scenarios.py builds the workbooks, measure.py runs each through import, repair, generate_roster and the independent
+validator and writes outcomes.json, build_guide.py prints the guide from it. Findings worth knowing: in the simple case (no leave, restrictions or targets)
+the deterministic rotation ignores rotation_mode and overflow_shift, so those two settings only change results once the solver runs (scenarios 24A/24B, 25A/25B);
+a hard limit that cannot be met (11) or an hours limit that every week breaks (23) produces no roster and a message that names the rule.
+
+3.5 theme note: no scheduling rule, threshold or calculation changed with the Canopy theme; only colours (ui/theme.py, brand.py) and the chart bar
+colours (charts._col now uses the strong shift colours for S1-S3, labels pick dark or white text by luminance).
+
+3.5.1 note: removing the roster Groups dialog and the week-view picker changed only the UI (roster_page.py, the proxy's
+collapsed-group filter and FrozenTableView.set_date_columns_hidden were removed). Filters, totals, exports and every
+scheduling calculation are unchanged; the head-count footer still sums only the rows the filters show.
+services/selftest.py (3.5.1) runs the real pipeline (import_workbook -> generate_roster -> validate_roster -> export_monthly)
+twice on the sample template: once in the simple case (ROUND_ROBIN) and once with two leave days on one person, which makes
+the request non-simple so CP-SAT runs. It asserts the solver strategy, the LV cells, zero hard errors and a non-empty export.

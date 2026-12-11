@@ -1,0 +1,3677 @@
+{
+ "01_Even_Rotation_Team_Sizes_3_15_20_5": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 43,
+    "valid": 43,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 4,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 43,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 44,
+    "understaffed": "28",
+    "overstaffed": "28",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "97.2%",
+    "planned_hours": "9,148.25",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Alpha",
+      "people": 3,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 1,
+        "S2": 1,
+        "S3": 1,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 1,
+        "S2": 1,
+        "S3": 1,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 1,
+        "S2": 1,
+        "S3": 1,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Bravo",
+      "people": 15,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 5,
+        "S2": 5,
+        "S3": 5,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 5,
+        "S2": 5,
+        "S3": 5,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 5,
+        "S2": 5,
+        "S3": 5,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Charlie",
+      "people": 20,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 6,
+        "S2": 7,
+        "S3": 7,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 7,
+        "S2": 6,
+        "S3": 7,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 7,
+        "S2": 7,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Delta",
+      "people": 5,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 1,
+        "S2": 2,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 2,
+        "S2": 1,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 2,
+        "S2": 2,
+        "S3": 1,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.07
+  }
+ ],
+ "02_Tiny_Teams_1_2_3_People": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 6,
+    "valid": 6,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 3,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 6,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 7,
+    "understaffed": "28",
+    "overstaffed": "28",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "79.7%",
+    "planned_hours": "1,276.50",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Pair",
+      "people": 2,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 0,
+        "S2": 1,
+        "S3": 1,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 1,
+        "S2": 0,
+        "S3": 1,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 1,
+        "S2": 1,
+        "S3": 0,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Solo",
+      "people": 1,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 0,
+        "S2": 1,
+        "S3": 0,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 0,
+        "S2": 0,
+        "S3": 1,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 1,
+        "S2": 0,
+        "S3": 0,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Trio",
+      "people": 3,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 1,
+        "S2": 1,
+        "S3": 1,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 1,
+        "S2": 1,
+        "S3": 1,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 1,
+        "S2": 1,
+        "S3": 1,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.03
+  }
+ ],
+ "03_One_Person_On_Leave": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 1,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.1,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 13,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "1",
+    "coverage": "100.0%",
+    "planned_hours": "2,525.25",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.14
+  }
+ ],
+ "04_Leave_Formats_And_Approval_Status": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 4,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.62,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 13,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "4",
+    "coverage": "100.0%",
+    "planned_hours": "2,423.50",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 4,
+        "S3": 3,
+        "LV": 1,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 4,
+        "S3": 3,
+        "LV": 1,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.66
+  }
+ ],
+ "05_Month_Long_Leave_Inactive_Not_Employed": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 4,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.14,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 13,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "4",
+    "on_leave": "1",
+    "coverage": "100.0%",
+    "planned_hours": "1,702.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 3,
+        "S2": 3,
+        "S3": 2,
+        "LV": 1,
+        "NA": 3
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 3,
+        "S2": 3,
+        "S3": 2,
+        "LV": 1,
+        "NA": 3
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 3,
+        "S2": 3,
+        "S3": 2,
+        "LV": 1,
+        "NA": 3
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.18
+  }
+ ],
+ "06_Fixed_Shifts": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 4,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.1,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 13,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "2,553.00",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Ops",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.14
+  }
+ ],
+ "07_Allowed_Shift_Restrictions": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 5,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.13,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 13,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "2,553.00",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Ops",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.17
+  }
+ ],
+ "08_Fixed_Shift_Not_Allowed": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 9,
+    "valid": 8,
+    "invalid": 1,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": false,
+    "repairable": true,
+    "problems": [
+     "Employees row 2 Fixed Shift: Fixed shift S3 is not in the allowed shifts."
+    ]
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 8,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 1
+    },
+    "fixes": [
+     "Fixed: 1 row(s) that could not be fixed set aside.",
+     "Row 2 on 'Employees' set aside: Fixed Shift - Fixed shift S3 is not in the allowed shifts."
+    ],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 9,
+    "understaffed": "14",
+    "overstaffed": "14",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "92.4%",
+    "planned_hours": "1,702.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Ops",
+      "people": 8,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 2,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 3,
+        "S2": 2,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 3,
+        "S2": 3,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.03
+  }
+ ],
+ "09_Coverage_Targets_Met": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.12,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 13,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "2,553.00",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.16
+  }
+ ],
+ "10_Coverage_Target_Too_High": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 6,
+    "valid": 6,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.15,
+    "scheduled": 6,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 7,
+    "understaffed": "46",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "50.0%",
+    "planned_hours": "1,276.50",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 6,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 2,
+        "S2": 4,
+        "S3": 0,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 2,
+        "S3": 0,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 2,
+        "S2": 4,
+        "S3": 0,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.23
+  }
+ ],
+ "11_Coverage_Hard_Minimum_Impossible": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 3,
+    "valid": 3,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": false,
+    "message": "A roster could not be built from this workbook.",
+    "details": [
+     "Helpdesk (3 employees): infeasible because of the hard minimum/maximum staffing limits. The hard minimum/maximum counts cannot be met with the available employees on each date.",
+     "Roster-date weekend: Saturday/Sunday cells are WO, but a Friday S2 shift ends Saturday 00:30. This is NOT a fully work-free Saturday. Acknowledgement is required.",
+     "No rotation history supplied: rotation starts from the anchor strategy."
+    ]
+   },
+   "seconds": 0.12
+  }
+ ],
+ "12_Coverage_Week_And_Date_Overrides": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 18,
+    "valid": 18,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "FEASIBLE",
+    "engine_seconds": 2.4,
+    "scheduled": 18,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 19,
+    "understaffed": "5",
+    "overstaffed": "5",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "96.4%",
+    "planned_hours": "3,829.50",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 18,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 6,
+        "S2": 6,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 8,
+        "S2": 5,
+        "S3": 5,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 9,
+        "S2": 6,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 2.45
+  }
+ ],
+ "13_Coverage_Maximum_Caps": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.13,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 13,
+    "understaffed": "0",
+    "overstaffed": "69",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "2,553.00",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.17
+  }
+ ],
+ "14_Rotation_History_Continuation": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 9,
+    "valid": 9,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 9,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 10,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "1,914.75",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 9,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": {
+     "checked": 9,
+     "followed_rotation": 9,
+     "sample": [
+      {
+       "id": "H001",
+       "last_shift": "S3",
+       "weeks_later": 1,
+       "first_shift": "S1"
+      },
+      {
+       "id": "H002",
+       "last_shift": "S3",
+       "weeks_later": 1,
+       "first_shift": "S1"
+      },
+      {
+       "id": "H003",
+       "last_shift": "S3",
+       "weeks_later": 1,
+       "first_shift": "S1"
+      },
+      {
+       "id": "H004",
+       "last_shift": "S1",
+       "weeks_later": 1,
+       "first_shift": "S2"
+      }
+     ]
+    }
+   },
+   "seconds": 0.06
+  }
+ ],
+ "15_Joiners_And_Leavers_Mid_Month": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 5,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.27,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 13,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "2,072.00",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 3
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 2
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 2
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.32
+  }
+ ],
+ "16_Duplicate_IDs_Auto_Repair": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 11,
+    "valid": 8,
+    "invalid": 3,
+    "duplicates": 3,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": false,
+    "repairable": true,
+    "problems": [
+     "Employees row 10 Employee ID: Duplicate Employee ID 'H002' (first seen at Employees!row 3). Employees are never merged automatically; give each person a unique ID.",
+     "Employees row 11 Employee ID: Duplicate Employee ID 'H003' (first seen at Employees!row 4). Employees are never merged automatically; give each person a unique ID.",
+     "Employees row 12 Employee ID: Duplicate Employee ID 'H004' (first seen at Employees!row 5). Employees are never merged automatically; give each person a unique ID."
+    ]
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 9,
+    "repair": {
+     "merged": 2,
+     "renumbered": 1,
+     "set_aside": 0
+    },
+    "fixes": [
+     "Fixed: 2 identical duplicate row(s) merged, 1 repeated ID(s) given a new unique ID.",
+     "Helpdesk Person 2 (H002): repeated row Employees!row 10 merged into Employees!row 3.",
+     "Helpdesk Person 3 (H003): repeated row Employees!row 11 merged into Employees!row 4.",
+     "Different Person: ID 'H004' was already used, now H004-2 (Employees!row 12)."
+    ],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 10,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "1,914.75",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 9,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.04
+  }
+ ],
+ "17_Invalid_Rows_Set_Aside": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 15,
+    "valid": 10,
+    "invalid": 5,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": false,
+    "repairable": true,
+    "problems": [
+     "Employees row 12 Employee Name: Employee Name is required.",
+     "Employees row 13 Team: Team is required.",
+     "Employees row 14 Start Date: unreadable date '31-31-2026' (use YYYY-MM-DD)",
+     "Employees row 15 Fixed Shift: unknown shift 'S9' (use S1, S2 or S3)",
+     "Employees row 16 Active: cannot read 'maybe' as Yes/No"
+    ]
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 10,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 5
+    },
+    "fixes": [
+     "Fixed: 5 row(s) that could not be fixed set aside.",
+     "Row 12 on 'Employees' set aside: Employee Name - Employee Name is required.",
+     "Row 13 on 'Employees' set aside: Team - Team is required.",
+     "Row 14 on 'Employees' set aside: Start Date - unreadable date '31-31-2026' (use YYYY-MM-DD)"
+    ],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 11,
+    "understaffed": "14",
+    "overstaffed": "14",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "93.9%",
+    "planned_hours": "2,127.50",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 10,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 3,
+        "S2": 4,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 3,
+        "S2": 3,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.04
+  }
+ ],
+ "18_Flexible_Headers_And_Phone_Numbers": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 6,
+    "valid": 6,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 1,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.09,
+    "scheduled": 6,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 7,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "1",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "1,063.75",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Quality",
+      "people": 6,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 2,
+        "S2": 2,
+        "S3": 1,
+        "LV": 0,
+        "NA": 1
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 2,
+        "S2": 2,
+        "S3": 1,
+        "LV": 0,
+        "NA": 1
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 2,
+        "S2": 2,
+        "S3": 1,
+        "LV": 0,
+        "NA": 1
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null,
+    "phones": {
+     "Q001": "+91 98765 43210",
+     "Q002": "09876543210",
+     "Q003": "+91 90000 00003",
+     "Q004": "+91 90000 00004",
+     "Q005": "+91 90000 00005",
+     "Q006": "+91 90000 00006"
+    }
+   },
+   "seconds": 0.11
+  }
+ ],
+ "19_Multi_Location_Pool_By_Team_Location": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 16,
+    "valid": 16,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 3,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 16,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 17,
+    "understaffed": "42",
+    "overstaffed": "42",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "88.6%",
+    "planned_hours": "3,404.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Support",
+      "people": 16,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 7,
+        "S3": 5,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 5,
+        "S2": 4,
+        "S3": 7,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 7,
+        "S2": 5,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.06
+  }
+ ],
+ "20_Multi_Location_Pool_By_Team": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 16,
+    "valid": 16,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 3,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 16,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 17,
+    "understaffed": "14",
+    "overstaffed": "14",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "96.2%",
+    "planned_hours": "3,404.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Support",
+      "people": 16,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 5,
+        "S2": 6,
+        "S3": 5,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 5,
+        "S2": 5,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 6,
+        "S2": 5,
+        "S3": 5,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.08
+  }
+ ],
+ "21_Strict_Calendar_Friday_Alternate": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {},
+    "checks_run": 13,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "2,541.00",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.05
+  }
+ ],
+ "22_Strict_Calendar_Friday_Exempt": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {},
+    "checks_run": 13,
+    "understaffed": "4",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "94.2%",
+    "planned_hours": "2,405.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.05
+  }
+ ],
+ "23_Weekly_Hours_Cap_Too_Tight": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": false,
+    "message": "The roster was withheld because it would break a hard rule, so nothing was produced.",
+    "details": [
+     "12 x MAX_WEEKLY_HOURS: Week of 07 Dec: 46.25h exceeds 40h.",
+     "12 x MAX_WEEKLY_HOURS: Week of 14 Dec: 46.25h exceeds 40h.",
+     "12 x MAX_WEEKLY_HOURS: Week of 21 Dec: 46.25h exceeds 40h.",
+     "The generated roster failed independent validation (36 hard errors) and was withheld."
+    ]
+   },
+   "seconds": 0.16
+  }
+ ],
+ "24A_Rotation_Flexible_Fair_With_Leave_And_Fixed": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 2,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.2,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 13,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "1",
+    "coverage": "100.0%",
+    "planned_hours": "2,525.25",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.26
+  }
+ ],
+ "24B_Rotation_Strict_Cycle_With_Leave_And_Fixed": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 2,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.05,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 13,
+    "understaffed": "14",
+    "overstaffed": "14",
+    "unassigned": "0",
+    "on_leave": "1",
+    "coverage": "94.9%",
+    "planned_hours": "2,525.25",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 3,
+        "S2": 4,
+        "S3": 5,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 3,
+        "S3": 5,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.09
+  }
+ ],
+ "25A_Overflow_Shift_S3_With_Targets": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 14,
+    "valid": 14,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 2.03,
+    "scheduled": 14,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 15,
+    "understaffed": "0",
+    "overstaffed": "33",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "2,978.50",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 14,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 3,
+        "S2": 5,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 3,
+        "S2": 3,
+        "S3": 8,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 5,
+        "S2": 3,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 2.08
+  }
+ ],
+ "25B_Overflow_Shift_S2_With_Targets": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 14,
+    "valid": 14,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 1.74,
+    "scheduled": 14,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 15,
+    "understaffed": "0",
+    "overstaffed": "43",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "2,978.50",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 14,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 6,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 3,
+        "S2": 8,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 6,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 1.8
+  }
+ ],
+ "26_Mixed_Constraints_100_Employees": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 100,
+    "valid": 100,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 3,
+    "teams": 5,
+    "restricted": 7,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "FEASIBLE",
+    "engine_seconds": 10.07,
+    "scheduled": 100,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 101,
+    "understaffed": "0",
+    "overstaffed": "23",
+    "unassigned": "0",
+    "on_leave": "5",
+    "coverage": "100.0%",
+    "planned_hours": "21,043.75",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Automation",
+      "people": 20,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 7,
+        "S2": 7,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 6,
+        "S2": 6,
+        "S3": 6,
+        "LV": 2,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 7,
+        "S2": 7,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Development",
+      "people": 20,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 7,
+        "S2": 7,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 7,
+        "S2": 6,
+        "S3": 6,
+        "LV": 1,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 7,
+        "S2": 7,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Platform",
+      "people": 20,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 7,
+        "S2": 7,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 7,
+        "S2": 7,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 7,
+        "S2": 7,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Quality",
+      "people": 20,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 7,
+        "S2": 7,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 7,
+        "S2": 6,
+        "S3": 6,
+        "LV": 1,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 7,
+        "S2": 7,
+        "S3": 6,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Support",
+      "people": 20,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 6,
+        "S2": 6,
+        "S3": 8,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 6,
+        "S2": 6,
+        "S3": 7,
+        "LV": 1,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 6,
+        "S2": 6,
+        "S3": 8,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 10.22
+  }
+ ],
+ "27_Large_1000_Employees": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 1000,
+    "valid": 1000,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 5,
+    "teams": 10,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 1000,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 1001,
+    "understaffed": "140",
+    "overstaffed": "140",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "99.4%",
+    "planned_hours": "212,750.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Team A",
+      "people": 100,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 33,
+        "S2": 34,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 33,
+        "S2": 33,
+        "S3": 34,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 34,
+        "S2": 33,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Team B",
+      "people": 100,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 33,
+        "S2": 34,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 33,
+        "S2": 33,
+        "S3": 34,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 34,
+        "S2": 33,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Team C",
+      "people": 100,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 33,
+        "S2": 34,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 33,
+        "S2": 33,
+        "S3": 34,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 34,
+        "S2": 33,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Team D",
+      "people": 100,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 33,
+        "S2": 34,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 33,
+        "S2": 33,
+        "S3": 34,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 34,
+        "S2": 33,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Team E",
+      "people": 100,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 33,
+        "S2": 34,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 33,
+        "S2": 33,
+        "S3": 34,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 34,
+        "S2": 33,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Team F",
+      "people": 100,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 33,
+        "S2": 34,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 33,
+        "S2": 33,
+        "S3": 34,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 34,
+        "S2": 33,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Team G",
+      "people": 100,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 33,
+        "S2": 34,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 33,
+        "S2": 33,
+        "S3": 34,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 34,
+        "S2": 33,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Team H",
+      "people": 100,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 33,
+        "S2": 34,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 33,
+        "S2": 33,
+        "S3": 34,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 34,
+        "S2": 33,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Team I",
+      "people": 100,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 33,
+        "S2": 34,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 33,
+        "S2": 33,
+        "S3": 34,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 34,
+        "S2": 33,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Team J",
+      "people": 100,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 33,
+        "S2": 34,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 33,
+        "S2": 33,
+        "S3": 34,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 34,
+        "S2": 33,
+        "S3": 33,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 1.1
+  }
+ ],
+ "28_Formula_Cell_Row_Set_Aside": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 6,
+    "valid": 5,
+    "invalid": 1,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 0,
+    "schedulable_as_is": false,
+    "repairable": true,
+    "problems": [
+     "Employees row 3 Employee Name: formula-based value (formulas are never evaluated; enter the plain value)"
+    ]
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 5,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 1
+    },
+    "fixes": [
+     "Fixed: 1 row(s) that could not be fixed set aside.",
+     "Row 3 on 'Employees' set aside: Employee Name - formula-based value (formulas are never evaluated; enter the plain value)"
+    ],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 6,
+    "understaffed": "14",
+    "overstaffed": "14",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "87.8%",
+    "planned_hours": "1,063.75",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 5,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 1,
+        "S2": 2,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 2,
+        "S2": 1,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 2,
+        "S2": 2,
+        "S3": 1,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.05
+  }
+ ],
+ "29_Wrong_Workbook_Not_An_Employee_List": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 0,
+    "valid": 0,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 0,
+    "teams": 0,
+    "restricted": 0,
+    "schedulable_as_is": false,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": false,
+    "message": "No employee list was found in this workbook. It needs a sheet with at least an employee name column and a team column (the template has the exact layout).",
+    "details": [
+     "No employee sheet was detected. Pick a sheet and map its columns manually.",
+     "Sheet 'Stock List': No header row with an employee-name column was found in the first 30 rows."
+    ]
+   },
+   "seconds": 0.02
+  }
+ ],
+ "30_Previous_Month_Roster_As_Next_Month_Input": [
+  {
+   "month": "Jan 2027",
+   "upload": {
+    "records": 40,
+    "valid": 40,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 4,
+    "restricted": 1,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.56,
+    "scheduled": 40,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 41,
+    "understaffed": "0",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "100.0%",
+    "planned_hours": "7,770.00",
+    "verdict": "ok",
+    "split": [
+     {
+      "team": "Alpha",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2027-01-04",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-11",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-18",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Bravo",
+      "people": 10,
+      "weeks": [
+       {
+        "monday": "2027-01-04",
+        "S1": 4,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-11",
+        "S1": 4,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-18",
+        "S1": 4,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Charlie",
+      "people": 10,
+      "weeks": [
+       {
+        "monday": "2027-01-04",
+        "S1": 4,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-11",
+        "S1": 4,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-18",
+        "S1": 4,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Delta",
+      "people": 8,
+      "weeks": [
+       {
+        "monday": "2027-01-04",
+        "S1": 3,
+        "S2": 3,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-11",
+        "S1": 3,
+        "S2": 3,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-18",
+        "S1": 3,
+        "S2": 3,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "21",
+    "continuity": {
+     "checked": 40,
+     "followed_rotation": 40,
+     "sample": [
+      {
+       "id": "A001",
+       "last_shift": "S2",
+       "weeks_later": 0,
+       "first_shift": "S2"
+      },
+      {
+       "id": "A002",
+       "last_shift": "S3",
+       "weeks_later": 0,
+       "first_shift": "S3"
+      },
+      {
+       "id": "A003",
+       "last_shift": "S3",
+       "weeks_later": 0,
+       "first_shift": "S3"
+      },
+      {
+       "id": "A004",
+       "last_shift": "S2",
+       "weeks_later": 0,
+       "first_shift": "S2"
+      }
+     ]
+    }
+   },
+   "seconds": 2.08
+  }
+ ],
+ "31_Month_Edge_Cases": [
+  {
+   "month": "Nov 2026",
+   "upload": {
+    "records": 16,
+    "valid": 16,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 2,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 16,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 17,
+    "understaffed": "15",
+    "overstaffed": "15",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "95.5%",
+    "planned_hours": "3,108.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 9,
+      "weeks": [
+       {
+        "monday": "2026-11-02",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-11-09",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-11-16",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Payments",
+      "people": 7,
+      "weeks": [
+       {
+        "monday": "2026-11-02",
+        "S1": 2,
+        "S2": 2,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-11-09",
+        "S1": 3,
+        "S2": 2,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-11-16",
+        "S1": 2,
+        "S2": 3,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "21",
+    "continuity": null
+   },
+   "seconds": 0.04
+  },
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 16,
+    "valid": 16,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 2,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 16,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 17,
+    "understaffed": "14",
+    "overstaffed": "14",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "96.2%",
+    "planned_hours": "3,404.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 9,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Payments",
+      "people": 7,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 2,
+        "S2": 3,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 2,
+        "S2": 2,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 3,
+        "S2": 2,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.04
+  },
+  {
+   "month": "Jan 2027",
+   "upload": {
+    "records": 16,
+    "valid": 16,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 2,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 16,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 17,
+    "understaffed": "16",
+    "overstaffed": "16",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "95.2%",
+    "planned_hours": "3,108.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 9,
+      "weeks": [
+       {
+        "monday": "2027-01-04",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-11",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-18",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Payments",
+      "people": 7,
+      "weeks": [
+       {
+        "monday": "2027-01-04",
+        "S1": 2,
+        "S2": 2,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-11",
+        "S1": 3,
+        "S2": 2,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-01-18",
+        "S1": 2,
+        "S2": 3,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "21",
+    "continuity": null
+   },
+   "seconds": 0.05
+  },
+  {
+   "month": "Feb 2027",
+   "upload": {
+    "records": 16,
+    "valid": 16,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 2,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 16,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 17,
+    "understaffed": "10",
+    "overstaffed": "10",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "96.9%",
+    "planned_hours": "2,960.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 9,
+      "weeks": [
+       {
+        "monday": "2027-02-01",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-02-08",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-02-15",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Payments",
+      "people": 7,
+      "weeks": [
+       {
+        "monday": "2027-02-01",
+        "S1": 3,
+        "S2": 2,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-02-08",
+        "S1": 2,
+        "S2": 3,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2027-02-15",
+        "S1": 2,
+        "S2": 2,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "20",
+    "continuity": null
+   },
+   "seconds": 0.05
+  },
+  {
+   "month": "Feb 2028",
+   "upload": {
+    "records": 16,
+    "valid": 16,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 2,
+    "restricted": 0,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "ROUND_ROBIN",
+    "engine_status": "DETERMINISTIC",
+    "engine_seconds": 0.0,
+    "scheduled": 16,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 17,
+    "understaffed": "16",
+    "overstaffed": "16",
+    "unassigned": "0",
+    "on_leave": "0",
+    "coverage": "95.2%",
+    "planned_hours": "3,108.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 9,
+      "weeks": [
+       {
+        "monday": "2028-02-07",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2028-02-14",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2028-02-21",
+        "S1": 3,
+        "S2": 3,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     },
+     {
+      "team": "Payments",
+      "people": 7,
+      "weeks": [
+       {
+        "monday": "2028-02-07",
+        "S1": 2,
+        "S2": 2,
+        "S3": 3,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2028-02-14",
+        "S1": 3,
+        "S2": 2,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2028-02-21",
+        "S1": 2,
+        "S2": 3,
+        "S3": 2,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "21",
+    "continuity": null
+   },
+   "seconds": 0.04
+  }
+ ],
+ "32_Leave_Causes_Shortage_With_Targets": [
+  {
+   "month": "Dec 2026",
+   "upload": {
+    "records": 12,
+    "valid": 12,
+    "invalid": 0,
+    "duplicates": 0,
+    "locations": 1,
+    "teams": 1,
+    "restricted": 4,
+    "schedulable_as_is": true,
+    "repairable": false,
+    "problems": []
+   },
+   "result": {
+    "generated": true,
+    "engine": "CP_SAT",
+    "engine_status": "OPTIMAL",
+    "engine_seconds": 0.26,
+    "scheduled": 12,
+    "repair": {
+     "merged": 0,
+     "renumbered": 0,
+     "set_aside": 0
+    },
+    "fixes": [],
+    "hard_errors": 0,
+    "error_codes": [],
+    "warning_codes": {
+     "FRIDAY_S2_CARRYOVER": 1
+    },
+    "checks_run": 13,
+    "understaffed": "5",
+    "overstaffed": "0",
+    "unassigned": "0",
+    "on_leave": "4",
+    "coverage": "92.8%",
+    "planned_hours": "2,368.00",
+    "verdict": "attention",
+    "split": [
+     {
+      "team": "Helpdesk",
+      "people": 12,
+      "weeks": [
+       {
+        "monday": "2026-12-07",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-14",
+        "S1": 4,
+        "S2": 4,
+        "S3": 0,
+        "LV": 4,
+        "NA": 0
+       },
+       {
+        "monday": "2026-12-21",
+        "S1": 4,
+        "S2": 4,
+        "S3": 4,
+        "LV": 0,
+        "NA": 0
+       }
+      ]
+     }
+    ],
+    "working_days": "23",
+    "continuity": null
+   },
+   "seconds": 0.31
+  }
+ ]
+}

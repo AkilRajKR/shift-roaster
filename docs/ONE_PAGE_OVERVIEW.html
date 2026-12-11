@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ShiftFlow 3.4 - the whole application on one page</title>
+<style>
+  @page { size: A4 landscape; margin: 7mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 7.9pt/1.28 "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #14232F; background: #fff; }
+  header { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-radius: 8px;
+           background: linear-gradient(90deg, #0A5F70, #19B5CC); color: #fff; }
+  header .logo { width: 30px; height: 30px; border-radius: 8px; background: rgba(255,255,255,.18); display: grid; place-items: center; }
+  header h1 { margin: 0; font-size: 17pt; letter-spacing: .2px; }
+  header p { margin: 0; font-size: 9.4pt; opacity: .95; }
+  header .ver { margin-left: auto; text-align: right; font-size: 8pt; opacity: .9; }
+  .arc { height: 3px; margin: 4px 0 6px; border-radius: 2px; background: linear-gradient(90deg, #3B9AE1, #F2A31B, #7C5CD6); }
+  .grid { display: grid; grid-template-columns: 1.05fr 1.05fr 1fr; gap: 5px; }
+  .box { border: 1px solid #C9D7E1; border-radius: 7px; padding: 4px 7px; background: #F7FAFC; break-inside: avoid; }
+  .box h2 { margin: 0 0 3px; font-size: 9.6pt; color: #0A5F70; }
+  .box.wide { grid-column: span 2; }
+  .box.full { grid-column: span 3; }
+  ul { margin: 0; padding-left: 13px; }
+  li { margin: 0 0 1.2px; }
+  b { color: #0D3347; }
+  .flow { display: flex; align-items: stretch; gap: 5px; }
+  .flow div { flex: 1; text-align: center; padding: 5px 4px; border-radius: 6px; font-weight: 600; font-size: 8.4pt; }
+  .flow .a { background: #E1F2F5; color: #095E6E; }
+  .flow .b { background: #E3E0FA; color: #3B2E9E; }
+  .flow .c { background: #FFEFC9; color: #7A4B00; }
+  .flow .d { background: #E0F4EA; color: #0F6C49; }
+  .flow small { display: block; font-weight: 400; font-size: 7.4pt; color: #3a4b5a; }
+  .layers div { padding: 3px 7px; margin-bottom: 2px; border-radius: 4px; color: #fff; font-size: 8pt; }
+  .layers .l1 { background: #0A5F70; } .layers .l2 { background: #0B7285; } .layers .l3 { background: #2A8FA3; }
+  .layers .l4 { background: #4A74B8; } .layers .l5 { background: #6B5BC6; }
+  .chips span { display: inline-block; padding: 1px 6px; margin: 1px 2px 1px 0; border-radius: 9px; font-size: 7.8pt; font-weight: 600; }
+  .s1 { background: #C9E2F8; color: #0F3C69; } .s2 { background: #FFE29B; color: #5E4200; } .s3 { background: #D9CDF6; color: #36227A; }
+  .wo { background: #E4E9ED; color: #3a4b5a; } .lv { background: #F6D5CB; color: #7A2A12; }
+  table { width: 100%; border-collapse: collapse; font-size: 7.9pt; }
+  td, th { padding: 1.5px 4px; border-bottom: 1px solid #D5E0E8; text-align: left; vertical-align: top; }
+  th { color: #51657A; font-weight: 600; }
+  footer { margin-top: 5px; font-size: 7.4pt; color: #51657A; display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round">
+      <path d="M2 7c4-4 6 4 10 0s6 4 10 0"/><path d="M2 13c4-4 6 4 10 0s6 4 10 0" opacity=".85"/><path d="M2 19c4-4 6 4 10 0s6 4 10 0" opacity=".7"/>
+    </svg>
+  </div>
+  <div><h1>ShiftFlow</h1><p>Rosters that flow. An offline monthly shift scheduler: Upload, Generate, Download.</p></div>
+  <div class="ver">Version 3.4.0<br>Python 3.12+, PySide6, OR-Tools CP-SAT, openpyxl</div>
+</header>
+<div class="arc"></div>
+
+<div class="grid">
+  <div class="box full">
+    <h2>What it does: Upload, Generate, Download</h2>
+    <div class="flow">
+      <div class="a">1. Upload<small>Excel employee list, drag and drop. Columns, teams and locations are recognised automatically. Problems are listed, never dropped; Fix all and Generate repairs repeats in one click</small></div>
+      <div class="b">2. Generate<small>One button. A deterministic rotation or a CP-SAT model builds the month; an independent validator checks every rule before you see it</small></div>
+      <div class="c">3. Understand and adjust<small>Overview KPIs, coverage heatmap, Smart Fix, fairness; Monthly Roster for edits and leave; Monthly Report as charts</small></div>
+      <div class="d">4. Download<small>Roster, report or both as Excel. Written safely, re-opened and checked. Next month in one click</small></div>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>The screens (two in the menu)</h2>
+    <ul>
+      <li><b>Overview</b>: state-aware. No roster: choose a workbook. Roster ready: KPI cards that open drill-downs, and tabs <b>Charts</b>, <b>Coverage heatmap</b>, <b>Smart Fix</b> (apply ticked or all compatible), <b>Workload and fairness</b>. Top bar: New Roster, Regenerate, View Monthly Report, Export, Saved rosters.</li>
+      <li><b>Monthly Roster</b>: spreadsheet-like grid, frozen names, filters and search, cell edit, bulk edit, leave, copy and paste, Undo and Redo, what-if, Download Excel.</li>
+      <li><b>Monthly Report</b> (window): verdict, five tiles and six small charts that answer plain questions; compare with last month when it exists.</li>
+      <li><b>Assistant</b> (Ctrl+J): three agents and a chat with Clear chat.</li>
+    </ul>
+    <div class="chips" style="margin-top:3px"><span class="s1">S1 General 09:00-18:15</span><span class="s2">S2 Evening 15:15-00:30</span><span class="s3">S3 Night 00:15-09:30</span><span class="wo">Weekly off</span><span class="lv">Leave</span></div>
+    <div style="margin-top:2px">Every shift is 9.25 h; the 30 minutes after midnight on a Friday S2 are inside that figure.</div>
+  </div>
+
+  <div class="box">
+    <h2>How the roster is built</h2>
+    <ul>
+      <li><b>Pools:</b> each team is scheduled on its own (or team and location, by setting).</li>
+      <li><b>One shift per person per week</b>, Monday to Sunday; Saturday and Sunday are weekly off. Partial weeks at month ends are handled.</li>
+      <li><b>Algorithm A, rotation:</b> person i starts on shift i mod 3 and moves S1, S2, S3 every Monday, so counts differ by at most one. Continues from last month's history.</li>
+      <li><b>Algorithm B, CP-SAT (local):</b> used for head-count targets, restrictions, fixed shifts or when A fails validation. Hard rules are constraints; targets are soft.</li>
+      <li><b>Validator</b> (independent of the solver): codes, one shift a week, rest, weekly hours, restrictions, employment dates, weekend policy, coverage limits, rotation, leave.</li>
+      <li><b>No fixed team size</b>: the head-count is the rows in the workbook; an optional Coverage sheet gives targets.</li>
+    </ul>
+  </div>
+
+  <div class="box">
+    <h2>Agents and assistant (rule-based, no AI)</h2>
+    <table>
+      <tr><th>Leave desk</th><td>Paste leave in words; it reads people and dates, lists what it could not read, previews impact, applies as one Undo step.</td></tr>
+      <tr><th>Pre-flight</th><td>"Is this roster ready?" checklist with a button per item. Read-only; never runs Smart Fix.</td></tr>
+      <tr><th>Month autopilot</th><td>Next month, generate, check, save, export. Never overwrites a file.</td></tr>
+      <tr><th>Chat</th><td>Answers from the open roster, offers buttons; typing never edits data.</td></tr>
+    </table>
+    <div style="margin-top:3px"><b>Smart Fix:</b> deterministic, ranked moves for short shifts; each is re-validated before it is kept.</div>
+  </div>
+
+  <div class="box wide">
+    <h2>Architecture: dependencies point one way, upwards</h2>
+    <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:8px">
+      <div class="layers">
+        <div class="l5"><b style="color:#fff">ui</b> pages, dialogs, charts, workers</div>
+        <div class="l4"><b style="color:#fff">services</b> session, generate, ops, insights, report, agents, export, history</div>
+        <div class="l3"><b style="color:#fff">excel</b> secure reader, writers, template</div>
+        <div class="l2"><b style="color:#fff">scheduling</b> calendar, rotation, CP-SAT, validator</div>
+        <div class="l1"><b style="color:#fff">domain</b> Employee, Shift, Roster, policies</div>
+      </div>
+      <ul>
+        <li><b>One source of truth:</b> the immutable <b>Roster</b>; grid, dashboard, report and export all read it.</li>
+        <li><b>Session</b> holds state, Undo and Redo, caches; any change clears caches and refreshes open windows.</li>
+        <li><b>Background workers</b> keep the window responsive (import, generate, export, analytics, Smart Fix).</li>
+        <li>Details: <b>docs/ARCHITECTURE.md</b>, <b>docs/KEY_MODULES.md</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>Guarantees</h2>
+    <ul>
+      <li><b>Offline:</b> no network, AI, database, login or telemetry (tested).</li>
+      <li>The input file is never changed; exports never overwrite silently.</li>
+      <li>No exported roster has a hard-rule violation.</li>
+      <li>Nobody is silently dropped: unusable rows, unassigned people and unreadable leave are listed.</li>
+      <li>Every edit validated first, all or nothing, one Undo step.</li>
+      <li>Saved rosters are local JSON, one file per month.</li>
+    </ul>
+  </div>
+
+  <div class="box wide">
+    <h2>Measured (Linux, 4 cores; docs/BENCHMARKS.md, docs/AGENTS.md)</h2>
+    <table>
+      <tr><th>Employees</th><th>Generate + validate</th><th>Import to export</th><th>Pre-flight check</th><th>Target</th></tr>
+      <tr><td>1,000</td><td>0.15 s</td><td>6.5 s</td><td>0.08 s</td><td>5 s: <b>missed</b></td></tr>
+      <tr><td>10,000</td><td>1.3 s</td><td>68 s</td><td>0.94 s</td><td>30 s: <b>missed</b></td></tr>
+    </table>
+    <div style="margin-top:2px">Excel writing is the cost. Smart Fix searches take minutes at 10,000 people, so only its own tab runs it. Not tested on Windows.</div>
+  </div>
+
+  <div class="box">
+    <h2>Run, test, package</h2>
+    <ul>
+      <li><b>Run:</b> <code>python -m shiftsync</code></li>
+      <li><b>Check:</b> <code>ruff check . &amp;&amp; mypy shiftsync &amp;&amp; pytest tests -q</code> (301 tests)</li>
+      <li><b>Windows build:</b> <code>packaging/shiftflow.spec</code> (PyInstaller, one folder)</li>
+    </ul>
+  </div>
+</div>
+<footer><span>Docs: README.md, docs/WORKFLOW.txt, docs/ALGORITHM_NOTES.txt, docs/AGENTS.md, docs/ARCHITECTURE.md, docs/KEY_MODULES.md</span><span>Walkthrough: docs/video/ShiftFlow_Walkthrough.mp4 (silent, captioned)</span></footer>
+</body>
+</html>

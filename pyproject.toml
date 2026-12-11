@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shiftsync"
+version = "2.0.0"
+description = "ShiftFlow - offline monthly workforce roster scheduler (no AI, no network, no database)"
+requires-python = ">=3.12"
+dependencies = [
+  "openpyxl>=3.1.2,<3.2",
+  "defusedxml>=0.7.1",
+  "ortools>=9.10",
+  "tzdata>=2024.1",
+  "flask>=3.0,<4",
+]
+
+[project.optional-dependencies]
+gui = ["PySide6>=6.7,<7"]
+dev = ["PySide6>=6.7,<7", "pytest>=8", "pytest-qt>=4.4", "hypothesis>=6.100", "ruff>=0.5", "mypy>=1.10", "psutil>=5.9"]
+
+[project.scripts]
+shiftsync = "shiftsync.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["shiftsync*", "shiftsync_web*"]
+
+[tool.setuptools.package-data]
+shiftsync_web = ["static/*.html"]
+
+[tool.vercel]
+entrypoint = "app:app"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["slow: slower tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = ["E501", "B008", "B905", "E741"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = "shiftsync.ui.*"
+ignore_errors = true  # Qt stubs are loose; the UI is covered by pytest-qt tests instead
